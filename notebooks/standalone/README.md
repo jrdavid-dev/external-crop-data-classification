@@ -179,10 +179,10 @@ Upload the complete `netherlands_brp_2025_work/` or `mainland_france_rpg_2025_wo
 ├── runtime_<version>/
 ├── data/
 │   ├── external/
-│   └── pipeline_work/
-│       ├── adaptive_training/
-│       ├── annual_archive/
-│       └── annual_tifs/
+│   └── pipeline_workspace/
+│       ├── collection_campaigns/
+│       ├── imagery_collection_records/
+│       └── annual_sentinel2_imagery/
 └── pipeline_outputs/
     ├── collection/
     └── collector_quality/

@@ -73,18 +73,55 @@ def summarize(cohort_rows):
     return output
 
 
-def run(repository):
+
+def development_footprints(report):
+    """Screen against completed and planned development parcels without waiting."""
+    campaign = adaptive.root(report)
+    records = adaptive.registered_handoffs(campaign)
+    sources = pilot_sources.load_sources([Path(r["path"]) for r in records]) if records else []
+    footprints = list(test_cohort.source_footprints(sources))
+    pending = []
+    for path in sorted(campaign.glob("rounds/*/*/context.json")):
+        context = json.loads(path.read_text())
+        state = adaptive.read_json(path.with_name("state.json"), {}).get("status", "prepared")
+        if state in {"completed", "skipped"}:
+            continue
+        if not context.get("candidate_parcels"):
+            continue
+        pending.append({"batch": path.parent.name, "status": state})
+        plan_path = context.get("plan_path")
+        if not plan_path:
+            raise ValueError(f"Missing plan for pending development: {path}")
+        plan = json.loads(Path(plan_path).read_text())
+        for year in plan["years"].values():
+            folder = Path(year["field_folder"])
+            footprints.extend(json.loads((folder / "source_footprints.geojson").read_text())["features"])
+    if not footprints:
+        raise FileNotFoundError("No saved development footprints available for overlap screening")
+    return footprints, pending
+
+
+def run(repository, *, crops=("cabbage",), jecam_only=False):
     """Write a new diagnostic run; never change primary preprocessing pointers."""
+    if not crops or set(crops) - {"carrot", "cabbage", "potato"}:
+        raise ValueError("Choose carrot, cabbage or potato")
     _, report, output = paths(repository)
     before = collection_signature(report)
     cohorts = discover(report)
-    # Preserve the standard requirement that development batches finish first.
-    development = test_cohort.completed_sources(report)
-    occupied = list(test_cohort.source_footprints(development))
-    output = output.parent / 'cabbage_test_checks'
+    if jecam_only:
+        cohorts = [c for c in cohorts if c["campaign"] == adaptive.policy_key(test_cohort.TEST_POLICY)]
+    pending_development = []
+    if jecam_only:
+        occupied, pending_development = development_footprints(report)
+        print(f"Pending development batches: {len(pending_development)}. Their planned footprints are included in overlap screening.")
+    else:
+        development = test_cohort.completed_sources(report)
+        occupied = list(test_cohort.source_footprints(development))
+    output = output.parent / ('jecam_test_checks' if jecam_only else 'cabbage_test_checks')
     output.mkdir(parents=True, exist_ok=True)
     run_folder = Path(mkdtemp(prefix='check_', dir=output))
     save_json(run_folder / 'collection_inventory.json', cohorts)
+    save_json(run_folder / 'pending_development.json', pending_development)
     all_rows, parcel_rows = {}, []
     for cohort in cohorts:
         name = cohort['campaign']
@@ -92,7 +129,7 @@ def run(repository):
         if not cohort['sources']:
             continue
         footprints = [f for f in test_cohort.source_footprints(cohort['sources'])
-                      if f['properties']['crop'] == 'cabbage']
+                      if f['properties']['crop'] in crops]
         eligible, excluded = test_cohort.exclude_overlap(footprints, occupied)
         # First registered cohort wins: JECAM, then supplements. Prevent double counting.
         occupied.extend(eligible)
@@ -104,7 +141,7 @@ def run(repository):
         analysis = WindowAnalysis(cohort['sources'], [], folder, report, adaptive.COLLECTION_NAME)
         analysis.audit()
         regions = [{**r, 'properties': {**r['properties'], 'partition': 'test'}}
-                   for r in analysis.regions if r['properties']['crop'] == 'cabbage'
+                   for r in analysis.regions if r['properties']['crop'] in crops
                    and r['properties']['partition_group'] not in excluded]
         ids = {r['properties']['fragment_id'] for r in regions}
         quality = folder / 'quality.json'
@@ -116,6 +153,9 @@ def run(repository):
         })
         if regions:
             windows = external.select(quality, report)
+            if jecam_only:
+                from crop_pipeline.sources.timing_report import apply_demo_timing
+                windows = apply_demo_timing(windows, report)
             external.export_features(windows)
             data = json.loads(windows.read_text())
             all_rows[name] = {recipe: data[recipe] for recipe in ('fixed', 'aligned')}
@@ -129,7 +169,15 @@ def run(repository):
                                 'fixed_pixels': counts['fixed'], 'aligned_pixels': counts['aligned']})
     if before != collection_signature(report):
         raise RuntimeError('Collection changed during the check; rerun. This partial attempt is preserved.')
-    counts = summarize(all_rows)
+    if jecam_only:
+        counts = []
+        for crop in crops:
+            filtered = {name: {recipe: [r for r in rows[recipe] if r["crop"] == crop]
+                               for recipe in ("fixed", "aligned")}
+                        for name, rows in all_rows.items()}
+            counts.extend({**row, "crop": crop} for row in summarize(filtered))
+    else:
+        counts = summarize(all_rows)
     labels = {c['campaign']: c['cohort'] for c in cohorts}
     for row in counts:
         row['campaign'] = row['test_cohort']
@@ -138,7 +186,9 @@ def run(repository):
     seasons.write_records(run_folder / 'parcel_outcomes.csv', parcel_rows)
     save_json(run_folder / 'check_receipt.json', {
         'status': 'completed', 'campaign_metadata': before,
-        'scope': 'Completed local cabbage test imagery only; pending batches are unassessed',
+        'scope': 'Completed local test imagery only; pending batches are unassessed',
+        'crops': list(crops), 'jecam_only': jecam_only,
+        'pending_development': pending_development,
         'fixed_start_month': 5, 'minimum_valid_fraction': .8, 'pixels_per_parcel': 20,
         'files': {str(p.relative_to(run_folder)): seasons.file_sha256(p)
                   for p in sorted(run_folder.rglob('*')) if p.is_file()},
