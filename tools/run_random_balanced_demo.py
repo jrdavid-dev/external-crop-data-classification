@@ -13,6 +13,7 @@ from sklearn.base import clone
 from crop_pipeline.common import save_json
 from crop_pipeline.features.experiments import shape_columns
 from crop_pipeline.paoay import predictions, whole_barangay
+from crop_pipeline.revision.statistics import paired_bootstrap as bootstrap
 from crop_pipeline.training import (
     balanced_experiment as balanced,
     classifier_comparison,
@@ -247,29 +248,6 @@ def paoay():
     artifact = output / "maps.json"
     save(artifact, maps)
     return artifact
-
-
-def bootstrap(members):
-    ordered = sorted(members[0])
-    for member in members[1:]:
-        external_report.require_matched(members[0], member)
-    rows = [members[0][key] for key in ordered]
-    draws = external_report.parcel_draws(rows, 10_000, np.random.default_rng(42))
-    actual = np.array([CROPS.index(row[1]) for row in rows])
-    values = []
-    for member in members:
-        labels = np.array([CROPS.index(member[key][2]) for key in ordered])
-        matrix = external_report.confusion(actual, labels)
-        macro = external_report.metric_values(matrix)["macro_f1", ""]
-        samples = external_report.metric_values(
-            external_report.confusion(actual[draws], labels[draws]))["macro_f1", ""]
-        values.append((macro, samples))
-    def interval(point, samples):
-        result = external_report.interval(point, samples)
-        return {**result, "sd": float(samples.std(ddof=1))}
-    return {"models": [interval(point, samples) for point, samples in values],
-            "paired_against_first": [interval(point - values[0][0], samples - values[0][1])
-                                     for point, samples in values[1:]]}
 
 
 def packet():
