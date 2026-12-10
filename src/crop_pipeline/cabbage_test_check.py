@@ -13,7 +13,8 @@ from crop_pipeline.windows.workflow import WindowAnalysis
 
 def discover(report):
     """Include known and additional saved dedicated-test policies; verify receipts."""
-    policies = [test_cohort.TEST_POLICY, test_cohort.CABBAGE_SUPPLEMENT_POLICY,
+    policies = [test_cohort.TEST_POLICY, test_cohort.LEGACY_TEST_POLICY,
+                test_cohort.CABBAGE_SUPPLEMENT_POLICY,
                 test_cohort.CARROT_POTATO_SUPPLEMENT_POLICY,
                 *[supplemental.policy_for(source) for source in supplemental.SPECS]]
     for path in sorted((Path(report).parent / adaptive.COLLECTION_NAME).glob('*/policy.json')):

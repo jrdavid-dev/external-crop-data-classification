@@ -36,13 +36,16 @@ def tokens(stream, paths, hashes=None, output=None):
     old_digest, new_digest = hashlib.sha256(), hashlib.sha256()
     size = 0
     carry = b''
+    path_pattern = re.compile(b'(?:' + b'|'.join(re.escape(p) for p in sorted(paths, key=len, reverse=True)) + rb')(?![A-Za-z0-9_.-])') if paths else None
 
     def transform(piece):
         nonlocal path_change
-        for old, new in sorted(paths.items(), key=lambda item: len(item[0]), reverse=True):
-            if old in piece:
-                path_change = True
-                piece = piece.replace(old, new)
+        def replace_path(match):
+            nonlocal path_change
+            path_change = True
+            return paths[match.group()]
+        if path_pattern is not None:
+            piece = path_pattern.sub(replace_path, piece)
         def replace(match):
             value=match.group();references.add(value.decode('ascii'))
             return (hashes or {}).get(value,value)
@@ -56,7 +59,7 @@ def tokens(stream, paths, hashes=None, output=None):
         # Only inspect boundary neighborhoods for split literal paths/digests.
         for old in paths:
             start=content.find(old,max(0,limit-len(old)))
-            if start >= 0 and start < limit < start+len(old):limit=start
+            if start >= 0 and start < limit <= start+len(old):limit=start
         for match in digest_pattern.finditer(content,max(0,limit-65),min(len(content),limit+65)):
             if match.start()<limit<match.end():limit=match.start()
         for match in protected_matches:
@@ -75,10 +78,10 @@ def tokens(stream, paths, hashes=None, output=None):
     return old_digest.hexdigest(),new_digest.hexdigest(),references,path_change,size
 
 
-def metadata_files(repository):
+def metadata_files(repository, roots=None):
     """Walk authoritative files once, never follow output navigation links."""
     root = Path(repository).resolve()
-    for parent in (root/'data/pipeline_work', root/'data/external', root/'pipeline_outputs'):
+    for parent in (roots if roots is not None else (root/'data/pipeline_work', root/'data/external', root/'pipeline_outputs')):
         for folder, directories, files in os.walk(parent, followlinks=False):
             directories[:] = [d for d in directories if not (Path(folder)/d).is_symlink()
                               and not (parent.name=='pipeline_outputs' and Path(folder)==parent and d=='transfers')]
@@ -104,11 +107,17 @@ def repair_recorded_sizes(value, sizes):
     return changed
 
 
-def relocate(repository, *, resume_index=None):
+def relocate(repository, *, resume_index=None, folder_mapping=None):
     root=Path(repository).resolve();paths=replacements(root)
-    for name in LEGACY_ROOTS:
+    aliases = dict(folder_mapping or {name: DESTINATION for name in LEGACY_ROOTS})
+    scan_roots = None
+    if folder_mapping is not None:
+        paths = {old.encode(): new.encode() for old, new in folder_mapping.items()}
+        scan_roots = [root/'data/pipeline_workspace', root/'data/source_datasets',
+                      root/'data/paoay_boundaries', root/'pipeline_outputs']
+    for name, destination in aliases.items():
         alias=root/name
-        if not alias.is_symlink() or alias.resolve()!=root/DESTINATION:
+        if not alias.is_symlink() or alias.resolve()!=(root/destination).resolve():
             raise ValueError(f'Expected migration compatibility link: {alias}')
     if resume_index is not None:
         run=Path(resume_index).resolve()
@@ -125,7 +134,7 @@ def relocate(repository, *, resume_index=None):
     done={r[0] for r in db.execute('SELECT path FROM files')}
     number=db.execute('SELECT COALESCE(MAX(id),0) FROM files').fetchone()[0]
     print(f'Indexing metadata paths and checksum dependencies ({number} already indexed)...',flush=True)
-    for path in metadata_files(root):
+    for path in metadata_files(root, scan_roots):
         if str(path) in done:continue
         number+=1
         with path.open('rb') as stream:
@@ -162,16 +171,17 @@ def relocate(repository, *, resume_index=None):
         raise ValueError('Cyclic metadata checksum dependencies; nothing changed')
     # Save links outside the work tree too, including any old output navigation.
     links=[]
-    for parent in (root/'pipeline_outputs',root/'data/pipeline_work'):
+    for parent in (scan_roots if scan_roots is not None else (root/'pipeline_outputs',root/'data/pipeline_work')):
         for folder,dirs,files in os.walk(parent,followlinks=False):
             for name in dirs+files:
                 path=Path(folder)/name
-                if path.is_symlink():
+                if path.is_symlink() and path not in {root/name for name in aliases}:
                     target=path.resolve()
                     links.append({'path':str(path),'original_target':os.readlink(path),'target':str(target)})
             dirs[:]=[d for d in dirs if not (Path(folder)/d).is_symlink()]
     state={'status':'planned','files':len(rows),'affected':len(order),'links':links,
-           'legacy_roots':list(LEGACY_ROOTS),'destination':DESTINATION}
+           'legacy_roots':list(LEGACY_ROOTS),'destination':DESTINATION,
+           'aliases':aliases, 'path_replacements':{k.decode():v.decode() for k,v in paths.items()}}
     save_json(run/'migration.json',state)
     print(f'Backing up {len(order)} metadata files before editing...',flush=True)
     with tarfile.open(run/'original_metadata.tar.gz','w:gz',compresslevel=1) as archive:
@@ -256,17 +266,17 @@ def finalize(run):
         with path.open('rb') as stream:
             while block:=stream.read(CHUNK):
                 digest.update(block)
-                legacy=legacy or b'sen4agrinet_work' in carry+block
-                carry=block[-32:]
+                legacy=legacy or any((old + '/').encode() in carry+block for old in state.get('path_replacements', {'sen4agrinet_work': ''}))
+                carry=block[-65536:]
         if path.stat().st_size!=change['bytes'] or digest.hexdigest()!=change['sha256']:
             raise ValueError(f'Rebased metadata changed: {path}')
         if legacy:
             raise ValueError(f'Legacy storage path remains: {path}')
-    for name in LEGACY_ROOTS:
+    for name, destination in state.get('aliases', {name: DESTINATION for name in LEGACY_ROOTS}).items():
         path=root/name
-        if not path.is_symlink() or path.resolve()!=root/DESTINATION:
+        if not path.is_symlink() or path.resolve()!=(root/destination).resolve():
             raise ValueError(f'Expected original compatibility link: {path}')
-    for name in LEGACY_ROOTS:
+    for name in sorted(state.get('aliases', {name: DESTINATION for name in LEGACY_ROOTS}), key=len, reverse=True):
         (root/name).unlink()
     state['status']='verified_aliases_removed'
     save_json(run/'migration.json',state)

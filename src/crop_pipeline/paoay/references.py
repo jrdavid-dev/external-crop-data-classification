@@ -126,7 +126,7 @@ def read_inputs(paths):
     records, sources = [], []
     for path in paths:
         if not path.is_file():
-            raise FileNotFoundError(f"Reference input missing: {path}. Set paoay_kmz_root or copy the KMZ files to data/paoay.")
+            raise FileNotFoundError(f"Reference input missing: {path}. Set paoay_kmz_root or copy the KMZ files to data/paoay_boundaries.")
         source = {"name": path.name, "path": str(path), "sha256": checksum(path), "bytes": path.stat().st_size}
         sources.append(source)
         if path.suffix.lower() == ".kmz":

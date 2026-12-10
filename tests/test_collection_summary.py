@@ -16,7 +16,7 @@ def save(path, value):
 
 
 def fixture(root, source="sen4agrinet", partition="train", status="pending_retry"):
-    batch = root / f"data/pipeline_work/adaptive_training/policy/rounds/0001/{source}"
+    batch = root / f"data/pipeline_workspace/collection_campaigns/policy/rounds/0001/{source}"
     fields = root / f"fields/{source}/2020"
     props = {"partition_group": source + "-field", "parcel_id": "one", "crop": "potato",
              "country": "FR", "label_status": "reported"}
@@ -98,7 +98,7 @@ class CollectionNotebookTests(unittest.TestCase):
             nested = target / "notebooks/data_collection"
             nested.mkdir(parents=True)
             fixture(target)
-            before = (target / "data/pipeline_work/adaptive_training/policy/rounds/0001/sen4agrinet/state.json").read_bytes()
+            before = (target / "data/pipeline_workspace/collection_campaigns/policy/rounds/0001/sen4agrinet/state.json").read_bytes()
             namespace = {}
             with chdir(nested), redirect_stdout(io.StringIO()), patch(
                 "requests.sessions.Session.request", side_effect=AssertionError("No network")
@@ -107,4 +107,4 @@ class CollectionNotebookTests(unittest.TestCase):
                     if cell["cell_type"] == "code":
                         exec("".join(cell["source"]), namespace)
             self.assertTrue(namespace["collection_manifest"].is_file())
-            self.assertEqual(before, (target / "data/pipeline_work/adaptive_training/policy/rounds/0001/sen4agrinet/state.json").read_bytes())
+            self.assertEqual(before, (target / "data/pipeline_workspace/collection_campaigns/policy/rounds/0001/sen4agrinet/state.json").read_bytes())

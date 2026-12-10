@@ -17,27 +17,15 @@ The linked workflow notebooks contain the executable steps.
 | Evidence | Implementation |
 | --- | --- |
 | Frozen matched models and field weights | [Training 01](../notebooks/training/01_train_and_validate.ipynb), [Training 02](../notebooks/training/02_freeze_models.ipynb), [Random Forest weights](../src/crop_pipeline/training/exploratory.py) |
-| Primary 111-field JECAM test and supplemental predictions | [Testing 01](../notebooks/testing/01_external_test_evaluation.ipynb), [external scoring](../src/crop_pipeline/training/notebook_workflow.py) |
-| Adaptation split, 1×–4× sample weights, and held-out predictions | [JECAM adaptation verifier](../tools/verify_jecam_adaptation.py) |
+| Primary 170-parcel JECAM-plus-Kenya holdout and supplemental scores | [Testing 01](../notebooks/testing/01_test_eval.ipynb), [Testing 04](../notebooks/testing/04_supplemental.ipynb), [external scoring](../src/crop_pipeline/training/notebook_workflow.py) |
+| Regional adaptation, five mixed-model weights, and the shared holdout | [Testing 03](../notebooks/testing/03_adaptation.ipynb) |
 | Exploratory January–April 2024 Paoay map | [Paoay 08](../notebooks/paoay/08_whole_barangay_farmland.ipynb), [map workflow](paoay_workflow.md#whole-barangay-farmland-first-demonstration) |
 
-The main adaptation comparison is the frozen 0-local-field forest versus the
-23-local-field refit at 1×, with macro-F1 increasing from 0.261 to 0.657 on the
-same 88 JECAM fields. The 3× result of 0.702 is exploratory. The verifier checks
-original boundaries, parcel identities independent of year, sampled pixel
-locations, and the 500 m geographic blocks. It checks the sample weights and
-reproduces each held-out prediction with the archived feature snapshots and
-scikit-learn 1.9.1.
-
-Run the verifier from the original workspace or after relocating the paths in
-the saved adaptation and quality handoffs. It needs the archived feature
-snapshots and JECAM source footprints from the full local study data.
-
-```bash
-.venv/bin/python tools/verify_jecam_adaptation.py \
-  pipeline_outputs/testing/run_ca5c900c415b \
-  data/pipeline_work/analysis/external/external_t4tyh93t/quality.json
-```
+The demo uses 500 development parcels per crop, split into 375 for training and
+125 for validation. The regional adaptation comparison uses 73 adaptation
+parcels and the same 170-parcel holdout for all models. The historical 111-parcel
+JECAM experiments appear in the technical appendix. The Paoay maps use the
+earlier fixed-window forest.
 
 ## Present the workflow notebooks
 

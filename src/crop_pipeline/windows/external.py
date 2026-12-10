@@ -82,13 +82,19 @@ def supplemental_inputs(report_folder, primary_sources):
     from crop_pipeline.cabbage_test_check import discover
 
     sources = []
-    occupied = list(test_cohort.source_footprints(primary_sources))
+    occupied = [
+        item for source in primary_sources
+        for item in test_cohort.source_footprints([source])
+        if item["properties"]["partition_group"] not in source.get("excluded_test_groups", ())
+    ]
     occupied_groups = {item["properties"]["partition_group"] for item in occupied}
     exclusions = {}
     supplemental_batches = {}
+    jecam_campaigns = {adaptive.policy_key(policy) for policy in (
+        test_cohort.TEST_POLICY, test_cohort.LEGACY_TEST_POLICY)}
     for cohort in discover(report_folder):
         name = cohort["cohort"]
-        if name == "jecam":
+        if name == "jecam" or cohort.get("campaign") in jecam_campaigns:
             continue
         supplemental_batches[name] = cohort["batches"]
         eligible, exclusions[name] = test_cohort.exclude_overlap(
@@ -108,8 +114,18 @@ def supplemental_inputs(report_folder, primary_sources):
 
 def audit(report_folder, output_root):
     sources, overlaps = snapshot(report_folder)
-    supplements, exclusions, supplemental_batches = supplemental_inputs(report_folder, sources)
-    sources = sources + supplements
+    kenya = test_cohort.kenya_cabbage_sources(report_folder)
+    occupied = list(test_cohort.source_footprints(sources)) if kenya else []
+    kenya_eligible, kenya_excluded = test_cohort.exclude_overlap(
+        test_cohort.source_footprints(kenya), occupied)
+    occupied_groups = {item["properties"]["partition_group"] for item in occupied}
+    kenya_excluded.update(item["properties"]["partition_group"] for item in kenya_eligible
+                          if item["properties"]["partition_group"] in occupied_groups)
+    kenya = [{**source, "excluded_test_groups": sorted(kenya_excluded)} for source in kenya]
+    supplements, exclusions, supplemental_batches = supplemental_inputs(report_folder, sources + kenya)
+    if kenya:
+        exclusions[test_cohort.KENYA_CABBAGE] = kenya_excluded
+    sources = sources + kenya + supplements
     exclusions["jecam"] = overlaps
     root = Path(output_root)
     root.mkdir(parents=True, exist_ok=True)
@@ -167,29 +183,47 @@ def fixed_windows(regions):
         }
 
 
-def select(quality_handoff, report_folder, *, summarize=None):
+def select(quality_handoff, report_folder, *, summarize=None, final_timing=False, output=None):
     quality_handoff = Path(quality_handoff)
     saved = json.loads(quality_handoff.read_text())
-    run = quality_handoff.parent
+    run = Path(output) if output is not None else quality_handoff.parent
     analysis = WindowAnalysis(saved["sources"], [], run, report_folder, adaptive.COLLECTION_NAME)
     analysis.regions = saved["regions"]
     ids = {r["properties"]["fragment_id"] for r in analysis.regions}
     analysis.quality_rows = saved["quality_rows"]
     analysis.pixel_rows = annual_archive.PixelPartitions(saved["pixel_paths"])
-    analysis.timeline_folder = run / "timelines"
+    analysis.timeline_folder = quality_handoff.parent / "timelines"
     analysis.composite_rows = [r for r in saved["composite_rows"] if r["region_id"] in ids]
     analysis.example_regions = ids.intersection(
         next(row["region_id"] for row in analysis.composite_rows if row["crop"] == crop)
         for crop in {row["crop"] for row in analysis.composite_rows}
     )
     observed_path = analysis.timeline_folder / "observed_timelines.json"
-    if observed_path.is_file():
+    if not final_timing and observed_path.is_file():
         observed = json.loads(observed_path.read_text())
         save_json(observed_path, [row for row in observed if row["region_id"] in ids])
-    analysis.select(candidates_only=True, excluded_sensitivity_groups={
+    analysis.select(candidates_only=True, final_timing=final_timing, timing_only=final_timing, excluded_sensitivity_groups={
         r["properties"]["partition_group"] for r in analysis.regions
         if r["properties"]["partition"] == "test"
     })
+    metadata = {"quality": str(quality_handoff),
+               "test_cohorts": ["jecam", *saved.get("supplemental_batches", {}),
+                                *([test_cohort.KENYA_CABBAGE] if any(
+                                    source.get("test_cohort") == test_cohort.KENYA_CABBAGE
+                                    for source in saved["sources"]) else [])],
+               "fixed_start_month": FIXED_START_MONTH, "matched_only": final_timing,
+               "maximum_onset_gap_days": 25 if final_timing else 20,
+               "development_split_policy": saved.get("development_split_policy")}
+    if final_timing:
+        from crop_pipeline.windows import matched_window_export
+
+        # The parcel export uses only the candidate windows, saved pixel partitions
+        # and quality rows. Release the timing inputs before building features.
+        del saved
+        analysis.observed_rows.clear()
+        analysis.detector_rows.clear()
+        analysis.composite_rows.clear()
+        return matched_window_export.save_windows(analysis, run, metadata)
     fixed, _, losses, _ = annual_archive.build_partitioned_features(
         fixed_windows(analysis.regions), analysis.pixel_rows, analysis.quality_rows, .8, 0,
     )
@@ -212,10 +246,7 @@ def select(quality_handoff, report_folder, *, summarize=None):
             row["field_id"] = row["partition_group"]
     seasons.write_records(run / "fixed_losses.csv", losses)
     handoff = run / "windows.json"
-    windows = {"fixed": fixed, "aligned": aligned, "quality": str(quality_handoff),
-               "test_cohorts": ["jecam", *saved.get("supplemental_batches", {})],
-               "fixed_start_month": FIXED_START_MONTH,
-               "development_split_policy": saved.get("development_split_policy")}
+    windows = {**metadata, "fixed": fixed, "aligned": aligned}
     if summarize is not None:
         summarize(run / "window_counts.csv", windows)
     save_json(handoff, windows)
@@ -375,29 +406,38 @@ def write_feature_packages(path, indexed, selected, summaries, metadata, test_co
 def export_features(window_handoff, *, summarize=None):
     path = Path(window_handoff)
     indexed, data = index_windows(path)
-    exclusions = {name: exclude_shared_development_locations(rows) for name, rows in indexed.items()}
+    exclusions = data.get("development_overlap_exclusions")
+    if exclusions is None:
+        exclusions = {name: exclude_shared_development_locations(rows) for name, rows in indexed.items()}
     fixed, aligned = indexed["fixed"], indexed["aligned"]
     matched = list(capped_keys(key for key in fixed if key in aligned))
-    selected = {
-        "fixed_full": list(capped_keys(fixed)), "fixed_matched": matched,
-        "aligned_full": list(capped_keys(aligned)), "aligned_matched": matched,
-    }
+    selected = {"fixed_matched": matched, "aligned_matched": matched}
+    if not data.get("matched_only"):
+        selected.update(fixed_full=list(capped_keys(fixed)), aligned_full=list(capped_keys(aligned)))
     summaries = {cohort: [indexed[cohort.split("_", 1)[0]][key][1] for key in keys]
                  for cohort, keys in selected.items()}
     metadata = {"window_sha256": seasons.file_sha256(path), "quality": data["quality"],
-                "fixed_start_month": data.get("fixed_start_month", 1)}
+                "fixed_start_month": data.get("fixed_start_month", 1),
+                "maximum_onset_gap_days": data.get("maximum_onset_gap_days", 20)}
+    if data.get("matched_only"):
+        from crop_pipeline.lean_preprocessing import POLICY
+
+        metadata.update(timing_policy=POLICY, split_mode="fresh_matched_first")
     if data.get("development_split_policy") == SPLIT_POLICY:
-        full = {name: list({id(details): details for _, details in rows.values()}.values())
-                for name, rows in indexed.items()}
-        split = split_development(full, summaries["fixed_matched"])
+        pools = {
+            name: (summaries[f"{name}_matched"] if data.get("matched_only") else
+                   list({id(details): details for _, details in rows.values()}.values()))
+            for name, rows in indexed.items()
+        }
+        split = split_development(pools, summaries["fixed_matched"])
         assignments = split["assignments"]
-        test_groups = {row["partition_group"] for rows in full.values() for row in rows
+        test_groups = {row["partition_group"] for rows in pools.values() for row in rows
                        if row["partition"] == "test"}
         if test_groups.intersection(assignments):
             raise ValueError("Parcel groups shared by development and reserved test windows")
         save_json(path.parent / SPLIT_FILENAME, {**split, "window_sha256": metadata["window_sha256"]})
         # Detail records are shared by all indexed pixels of the parcel.
-        for rows in full.values():
+        for rows in pools.values():
             for row in rows:
                 if row["partition"] == DEVELOPMENT:
                     row["partition"] = assignments[row["partition_group"]]
@@ -408,7 +448,7 @@ def export_features(window_handoff, *, summarize=None):
     coverage = {}
     for name in indexed:
         groups = {}
-        for row in summaries[f"{name}_full"]:
+        for row in summaries.get(f"{name}_full", summaries[f"{name}_matched"]):
             groups.setdefault((row["partition"], row["crop"]), set()).add(row["partition_group"])
         coverage[name] = {f"{partition}/{crop}": len(ids)
                           for (partition, crop), ids in sorted(groups.items())}

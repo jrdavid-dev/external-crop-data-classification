@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import rasterio
 from affine import Affine
+from rasterio.warp import Resampling, reproject
 from shapely.geometry import shape
 
 from crop_pipeline.paoay import dynamic_world, features, imagery, land_cover, predictions, references
@@ -25,6 +26,8 @@ COVER_CODES = {1: "Supported farmland", 2: "Supported other cover", 3: "Land cov
 MINIMUM_SUPPORTED_BINS = 4
 REGIONAL_CROPLAND_URL = "https://zenodo.org/records/19303406/files/SEA_Cropland_2024.tif"
 REGIONAL_CROPLAND_SOURCE = "https://doi.org/10.5281/zenodo.19303406"
+NAMRIA_CROPS_CLASS = 11
+NAMRIA_CROPLAND_SOURCE = "NAMRIA ELUM 2023 Benguet, class 11 (Crops)"
 NODATA = 0
 
 
@@ -179,6 +182,19 @@ def regional_cropland(grid, output, *, download=False):
     return target
 
 
+def namria_crops(path, grid):
+    """Align NAMRIA's categorical LULC band and select class 11 only."""
+    classes = np.zeros((grid["height"], grid["width"]), dtype=np.uint8)
+    with rasterio.open(path) as source:
+        if source.crs is None or source.descriptions.count("lulc_class") != 1:
+            raise ValueError("Expected a georeferenced NAMRIA raster with one lulc_class band")
+        band = source.descriptions.index("lulc_class") + 1
+        reproject(rasterio.band(source, band), classes,
+                  dst_transform=Affine(*grid["transform"]), dst_crs=grid["crs"],
+                  dst_nodata=0, resampling=Resampling.nearest)
+    return (classes == NAMRIA_CROPS_CLASS).astype(np.uint8)
+
+
 def regional_cover(cropland, dynamic_cover, roi):
     """Use regional crop delineation as the eligibility gate; keep other cover as context."""
     if cropland.shape != roi.shape or dynamic_cover.shape != roi.shape or not np.isin(cropland, [0, 1]).all():
@@ -207,7 +223,7 @@ def _imagery_contract(recipe, image, permit_shifted_fixed):
 
 
 def map_bundle(sentinel_handoff, guidance_handoff, model_manifest, output, *, permit_shifted_fixed=False,
-               cropland_path=None):
+               cropland_path=None, namria_path=None):
     """Apply the verified fixed model only where prior land-cover evidence supports crops."""
     image = imagery.load_imagery_bundle(sentinel_handoff)
     guide = land_cover.load_land_cover_bundle(guidance_handoff)
@@ -224,6 +240,11 @@ def map_bundle(sentinel_handoff, guidance_handoff, model_manifest, output, *, pe
                 "cropland_basis": "SEA_Cropland10_2024" if cropland_path else "Dynamic_World",
                 "cropland_sha256": references.checksum(cropland_path) if cropland_path else None,
                 "implementation": references.checksum(__file__)}
+    if namria_path:
+        if cropland_path:
+            raise ValueError("Choose one cropland mask")
+        identity.update(cropland_basis="NAMRIA_ELUM_2023_class_11",
+                        cropland_sha256=references.checksum(namria_path))
     key = imagery._digest(identity)[:20]
     output = Path(output)
     folder = output / key
@@ -254,6 +275,8 @@ def map_bundle(sentinel_handoff, guidance_handoff, model_manifest, output, *, pe
                     or src.transform != Affine(*grid["transform"])):
                 raise ValueError("Regional cropland differs from the Sentinel-2 grid")
             cover = regional_cover(src.read(1), dynamic_cover, roi)
+    if namria_path:
+        cover = regional_cover(namria_crops(namria_path, grid), dynamic_cover, roi)
     crop = cover == 1
     cube = np.asarray(rasters)
     clear = (cube[:, -1] > 0) & np.all(np.isfinite(cube[:, :-1]) & (cube[:, :-1] != -9999), axis=1)
@@ -308,7 +331,9 @@ def map_bundle(sentinel_handoff, guidance_handoff, model_manifest, output, *, pe
             "summary": summary, "sentinel_handoff": str(sentinel_handoff), "guidance_handoff": str(guidance_handoff),
             "model_manifest": str(model_manifest), "codes": PREDICTION_CODES, "files": files,
             "regional_cropland": str(cropland_path) if cropland_path else None,
-            "regional_cropland_source": REGIONAL_CROPLAND_SOURCE if cropland_path else None})
+            "regional_cropland_source": REGIONAL_CROPLAND_SOURCE if cropland_path else None,
+            **({"namria_cropland": str(namria_path), "namria_cropland_source": NAMRIA_CROPLAND_SOURCE}
+               if namria_path else {})})
         stage.rename(folder)
     return manifest
 
@@ -403,5 +428,7 @@ def plot_maps(handoff):
                  f"{mode} · local accuracy unvalidated", fontweight="bold")
     source = (" · Cropland: Cai and Zeng, SEA_Cropland10 2024."
               if data.get("regional_cropland") else " · Cropland: Dynamic World.")
+    if data.get("namria_cropland"):
+        source = f" · Cropland: {NAMRIA_CROPLAND_SOURCE}."
     fig.supxlabel("Boundary © OpenStreetMap contributors (ODbL) when using the supplied OSM outline." + source, fontsize=8)
     return fig

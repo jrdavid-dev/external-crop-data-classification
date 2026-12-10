@@ -365,7 +365,7 @@ class CropHarvestRunTests(unittest.TestCase):
             batch_path.write_bytes(
                 (ROOT / "src/crop_pipeline/imagery/batch_export.py").read_bytes()
             )
-            labels = root / "data/external/cropharvest/labels.geojson"
+            labels = root / "data/source_datasets/cropharvest/labels.geojson"
             labels_payload = json.dumps({"type": "FeatureCollection", "features": features}).encode()
             labels.parent.mkdir(parents=True)
             labels.write_bytes(labels_payload)
@@ -402,7 +402,7 @@ class CropHarvestRunTests(unittest.TestCase):
             self.assertEqual(set(namespace["reviewed_labels"].crop), {"carrot", "cabbage", "potato"})
             self.assertTrue(namespace["reviewed_labels"].reliable.all())
             self.assertEqual(len(namespace["reference_features"]), 3)
-            self.assertEqual(namespace["inward_buffer_metres"], 10)
+            self.assertEqual(namespace["inward_buffer_metres"], 2.5)
             self.assertEqual(namespace["collection_result"]["status"], "disabled")
             self.assertTrue(
                 (

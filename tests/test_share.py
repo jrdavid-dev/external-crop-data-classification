@@ -15,7 +15,7 @@ class ShareTests(TestCase):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             sender, receiver = root/'sender', root/'receiver'
-            report = sender/'data/pipeline_work/inventory'
+            report = sender/'data/pipeline_workspace/inventory'
             for source in ('sen4agrinet', 'francecrops', 'cropharvest'):
                 completed_batch(report, source, {source: (1,1,2,2)})
             package = share.export(sender, root/'package')
@@ -37,7 +37,7 @@ class ShareTests(TestCase):
 
     def test_policy_mismatch_is_rejected(self):
         with TemporaryDirectory() as tmp:
-            root=Path(tmp); report=root/'sender/data/pipeline_work/inventory'
+            root=Path(tmp); report=root/'sender/data/pipeline_workspace/inventory'
             completed_batch(report, 'cropharvest', {'test':(1,1,2,2)})
             package=share.export(root/'sender', root/'package')
             data=json.loads((package/'package.json').read_text())
@@ -48,7 +48,7 @@ class ShareTests(TestCase):
 
     def test_supplement_stays_in_separate_test_policy(self):
         with TemporaryDirectory() as tmp:
-            root=Path(tmp); report=root/'sender/data/pipeline_work/inventory'
+            root=Path(tmp); report=root/'sender/data/pipeline_workspace/inventory'
             source='california_dwr'
             batch=completed_batch(report, source, {'carrot':(1,1,2,2)})
             # Move only the receipt/selection registration; handoff paths remain

@@ -14,6 +14,8 @@ and start preprocessing instead of running collection.
 | 05 CropHarvest | Primary JECAM or separate non-JECAM supplements | `collection_cohort`, crop filter and parcel limit |
 | 06 California DWR | Supplemental carrot test | Reference-download flag and parcel limit |
 | 07 Denmark Marker | Supplemental cabbage test | Local reference snapshot and parcel limit |
+| 10 Netherlands BRP 2025 | Development carrot, cabbage, potato | Screened reference snapshot, batch limit and batch slot |
+| 11 Mainland France RPG 2025 | Development carrot, cabbage, potato | Screened reference snapshot, batch limit and batch slot |
 
 Batch sizes and `extra_batches` are workload settings in the notebooks, not
 universal scientific constants. Read their current values rather than copying a
@@ -69,7 +71,7 @@ reliability, duplicate identities, polygon geometry and observation years, and
 excludes upstream test labels. A January 1 placeholder needs supported year
 information. Source dates are not planting dates, and reliability grades are
 screening judgments, not independent accuracy evidence. Label/year audits retain
-those decisions. Eligible polygon sampling uses the existing 10 m inward buffer.
+those decisions. Eligible CropHarvest polygon sampling uses a 2.5 m inward buffer.
 
 For groupmates, use `python -m crop_pipeline.share import` as explained in the
 [sharing guide](sharing_imagery.md), before Preprocessing 01. The optional

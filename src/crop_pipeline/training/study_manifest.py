@@ -131,8 +131,6 @@ def build(root, output):
             "error_analysis", "forest_diagnostics", "source_holdout", "notebook_workflow",
         )),
         Path("notebooks/testing/02_results_and_diagnostics.ipynb"),
-        Path("notebooks/testing/03_model_comparisons.ipynb"),
-        Path("notebooks/testing/04_error_analysis_and_diagnostics.ipynb"),
         Path("notebooks/training/03_matched_model_tuning.ipynb"),
         Path("requirements-notebooks.txt"),
     ])

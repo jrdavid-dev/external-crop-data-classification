@@ -24,6 +24,12 @@ class PathRelocationTests(unittest.TestCase):
         self.assertEqual(output.getvalue(),expected)
         self.assertEqual(result[0],sha(raw));self.assertEqual(result[1],sha(expected))
 
+    def test_renamed_prefix_is_not_rewritten_again(self):
+        raw = b'data/pipeline_work/a data/pipeline_workspace/b'
+        output = BytesIO()
+        relocation.tokens(BytesIO(raw), {b'data/pipeline_work': b'data/pipeline_workspace'}, output=output)
+        self.assertEqual(output.getvalue(), b'data/pipeline_workspace/a data/pipeline_workspace/b')
+
     def test_dependency_checksums_and_originals_are_preserved(self):
         with TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();work=root/'data/pipeline_work';work.mkdir(parents=True)

@@ -6,6 +6,7 @@ import json
 import time
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import ee
 import numpy as np
@@ -16,20 +17,59 @@ from crop_pipeline.imagery import batch_export as batch, timelines
 from crop_pipeline.imagery.retrieval import SatelliteRetriever
 
 ROOT = Path(__file__).resolve().parents[1]
-DEST = ROOT / "data/pipeline_work/live_batch_validation"
+DEST = ROOT / "data/pipeline_workspace/live_batch_validation"
+
+
+def probe_cabbage_pixels():
+    """Read cloud-masked pixels for one FranceCrops parcel without submitting exports."""
+    from crop_pipeline.sources import francecrops
+
+    with TemporaryDirectory() as folder:
+        root = Path(folder)
+        paths = francecrops.download_reference_tables(root / "references")
+        parcel = francecrops.load_cabbage_parcels(paths)[0]
+        properties = parcel["properties"]
+        region = ee.Geometry(parcel["geometry"]).buffer(-10, 1)
+        retriever = SatelliteRetriever(ee, francecrops.SOURCE_YEAR, root / "images", root / "reports")
+        start, end = "2022-06-01", "2022-07-01"
+        scenes = ee.ImageCollection(retriever.collection_name).filterBounds(region).filterDate(start, end)
+        clouds = ee.ImageCollection("COPERNICUS/S2_CLOUD_PROBABILITY").filterBounds(region).filterDate(start, end)
+        matched = ee.ImageCollection(ee.Join.saveFirst("cloud_probability").apply(
+            scenes, clouds, ee.Filter.equals(leftField="system:index", rightField="system:index"),
+        ))
+        inventory = ee.Dictionary({"scenes": scenes.size(), "cloud_matches": matched.size()}).getInfo()
+        print(properties["fragment_id"], inventory, flush=True)
+        if not inventory["cloud_matches"]:
+            raise RuntimeError("No Sentinel-2 scenes matched cloud-probability data")
+
+        def mask(image):
+            image = ee.Image(image)
+            return ee.Image(retriever.mask_acquisition(image, image.get("cloud_probability")))
+
+        masked = matched.map(mask)
+        reducer = ee.Reducer.count().combine(ee.Reducer.median(), sharedInputs=True)
+        for start, end in (("2022-06-01", "2022-06-16"), ("2022-06-16", "2022-07-01")):
+            composite = masked.filterDate(start, end).median()
+            summary = composite.select("B8").reduceRegion(
+                reducer, geometry=region, crs=properties["source_crs"], scale=10, maxPixels=100000,
+            ).getInfo()
+            print(f"{start} to {end} (exclusive): {summary}", flush=True)
 
 
 def main():
-    DEST.mkdir(parents=True, exist_ok=True)
     project = json.loads((ROOT / "settings.local.json").read_text())["earth_engine_project"]
     ee.Initialize(project=project)
+    if "--probe-cabbage" in sys.argv:
+        probe_cabbage_pixels()
+        return
+    DEST.mkdir(parents=True, exist_ok=True)
     direct = SatelliteRetriever(ee, 2022, DEST / "direct/images", DEST / "direct/reports")
     exported = SatelliteRetriever(ee, 2022, DEST / "batch/images", DEST / "batch/reports")
     plan_path = DEST / "plan.json"
     if plan_path.exists():
         plan = json.loads(plan_path.read_text())
     else:
-        references = sorted((ROOT / "data/pipeline_work/annual_archive/francecrops").glob(
+        references = sorted((ROOT / "data/pipeline_workspace/imagery_collection_records/francecrops").glob(
             "runs/full_year_all_parcels/*/fields/2022/sampled_download_regions.geojson"))
         if not references:
             raise FileNotFoundError("Prepare FranceCrops 2022 references first")

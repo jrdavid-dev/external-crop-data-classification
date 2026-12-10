@@ -13,6 +13,23 @@ cloud jobs.
   collection, and start Preprocessing 01. Import copies TIFFs and preserves labels,
   masks, provenance and partition assignments; no Earth Engine login is needed.
 
+## Run preprocessing through training locally
+
+Run `.venv/bin/python -m crop_pipeline.local_workflow` from the repository root.
+It checks the registered France and Netherlands development inputs and Kenya main
+test handoffs, then runs Preprocessing 01–03 and Training 01. The aligned recipe
+uses the final demo’s 25-day onset limit and both adjacent-month checks. Later
+confirmation gaps remain capped at 20 days. Feature exports and model training use
+the shared matched pixels for the fixed and aligned windows.
+
+The local CLI fits the preprocessing export directly. In the notebook workflow,
+Training 01 instead defaults to the verified Testing 03 DTW selection. It uses
+375 training and 125 locked validation parcels per crop. Training 02 freezes
+the baselines. Training 03 compares classifiers on development validation.
+Testing 01–02 score and report the shared 170-parcel JECAM-plus-Kenya holdout.
+[Testing 03](../notebooks/testing/03_adaptation.ipynb) adds
+adaptation-only and mixed fits on the same split. [Testing 04](../notebooks/testing/04_supplemental.ipynb) evaluates supplemental campaigns separately.
+
 ## Notebook order and handoffs
 
 | Order | Notebook | Reads | Publishes / next step |
@@ -25,10 +42,11 @@ cloud jobs.
 | 1 | [Preprocessing 01](../notebooks/preprocessing/01_imagery_quality.ipynb) | Completed collection or imported batches | `quality.json`: imagery audit of pooled development and reserved test parcels, plus collection snapshot |
 | 2 | [Preprocessing 02](../notebooks/preprocessing/02_window_selection.ipynb) | Verified quality handoff | `windows.json`: fixed/aligned qualifying windows |
 | 3 | [Preprocessing 03](../notebooks/preprocessing/03_feature_engineering.ipynb) | Verified windows handoff | `features.json`, `features_development.json`, `features_test.json`, locked development assignments, counts and shortfalls |
-| 4 | [Training 01](../notebooks/training/01_train_and_validate.ipynb) | Development features only | `training.json`: fitted candidates and validation selection |
+| 4 | [Training 01](../notebooks/training/01_train_and_validate.ipynb) | Verified Testing 03 split and matching features | `training.json`: fitted candidates, selected IDs and sealed holdout |
 | 5 | [Training 02](../notebooks/training/02_freeze_models.ipynb) | Verified training handoff | `models/models_stage.json`: frozen copies; no refitting |
-| 6 | [Testing 01](../notebooks/testing/01_external_test_evaluation.ipynb) | Frozen models and matching test features | `scores.json`: parcel predictions, scores and majority baseline |
-| 7 | [Testing 02](../notebooks/testing/02_results_and_diagnostics.ipynb) | Verified scores handoff | `reports/diagnostics/report.json`, `results.md`, crop tables and confusion matrices |
+| 6 | [Training 03](../notebooks/training/03_matched_model_tuning.ipynb) | Frozen models and locked DTW development split | Classifier comparison on validation |
+| 7 | [Testing 01](../notebooks/testing/01_test_eval.ipynb) | Frozen models and sealed 170-parcel DTW holdout | `scores.json`: parcel predictions, scores and majority baseline |
+| 8 | [Testing 02](../notebooks/testing/02_results_and_diagnostics.ipynb) | Verified scores handoff | `reports/diagnostics/report.json`, `results.md`, crop tables and confusion matrices |
 
 Sen4AgriNet and FranceCrops are required development sources in the current audit;
 EuroCrops contributes completed carrot batches when present. Supplemental
@@ -38,7 +56,8 @@ quota notebooks are diagnostics outside the main handoff chain. Paoay has a
 
 ## Defaults, snapshots and reruns
 
-Blank input paths resolve the current successful stage pointer under
+Training 01 uses the pinned Testing 03 receipt and rejects mismatched current features.
+Other blank input paths resolve the current successful stage pointer under
 `pipeline_outputs/<stage>/current_<name>.json`; they do not scan folders by date.
 A pending pointer blocks fallback to an older success. Explicit inputs select an
 exact historical handoff; use the matching development/test feature pair.
@@ -52,20 +71,19 @@ Training 02 and Testing 02 reuse verified completed outputs. Existing outputs
 and campaign identities remain preserved.
 
 After adding or importing data, finish pending collection and rerun Preprocessing
-01–03. Then train/freeze new models and evaluate the matching test export.
+01–03. A changed dataset requires a newly verified DTW selection before it can
+use the default notebook workflow.
 Alternatively, continue using a complete older feature snapshot explicitly;
 training/testing do not read live collection state.
 
 ## Read results correctly
 
-Use `usable_samples.csv` for final development/primary JECAM counts, and
+Use `usable_samples.csv` for final development and main JECAM-plus-Kenya counts, and
 `test_population_coverage.csv` for supplements and the combined pool. Candidate
 counts, complete-window counts and final capped feature counts measure different
-stages. Inspect shortfalls per crop, partition and recipe. Full and matched
-cohorts overlap; never sum them.
+stages. Inspect shortfalls per crop, partition and matched recipe.
 
-Select model settings using validation parcel macro-F1 only. Report JECAM,
-each supplement and the combined population separately. Missing test crops make
+Select model settings using validation parcel macro-F1 only. Report the pooled JECAM-plus-Kenya main result and its source breakdowns. Run supplemental scoring separately. Missing test crops make
 three-class aggregates unavailable. Retain coverage, per-crop support and the
 training-majority baseline with every score. See [research basis](research_basis.md)
 and [training/testing details](workflow.md#training-and-external-testing).
@@ -134,9 +152,9 @@ rejection. Separate tests cover the processing and transfer helpers. These check
 do not replace a completed experiment on the chosen data or establish crop accuracy.
 Dated past test totals belong in [history](history/README.md), not a live run guide.
 
-### SakAI final aligned rerun
+### Archived SakAI final aligned rerun
 
-Start at Preprocessing 02 with the saved feature handoff. The lean export reads
+The archived final demo used the lean export from a saved feature handoff. It reads
 the verified baseline and incorporates completed development additions. It
 creates a new matched-first train/validation split with roughly 25% held for
 validation. The previous 69-field benchmark remains available in its own run.

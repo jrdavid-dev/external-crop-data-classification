@@ -9,9 +9,17 @@ from shapely.strtree import STRtree
 from crop_pipeline.sources import adaptive, pilot_sources
 
 REQUIRED_DEVELOPMENT = {"sen4agrinet", "francecrops"}
-DEVELOPMENT = REQUIRED_DEVELOPMENT | {"eurocrops"}
+DEVELOPMENT = REQUIRED_DEVELOPMENT | {"eurocrops", "netherlands_brp", "mainland_france_rpg"}
 TEST = "cropharvest"
-TEST_POLICY = {**adaptive.DEFAULT_POLICY, "test_source": TEST}
+KENYA_CABBAGE = "jrc_kenya_field_campaign"
+PRIMARY_TEST_COHORTS = frozenset({"jecam", KENYA_CABBAGE})
+JECAM_INWARD_BUFFER_METRES = 2.5
+LEGACY_TEST_POLICY = {**adaptive.DEFAULT_POLICY, "test_source": TEST}
+TEST_POLICY = {
+    **adaptive.DEFAULT_POLICY,
+    "test_source": TEST,
+    "cohort": "jecam_2_5m_inward_buffer_v2",
+}
 CABBAGE_SUPPLEMENT_POLICY = {**TEST_POLICY, "cohort": "non_jecam_cabbage_supplement_v1"}
 CARROT_POTATO_SUPPLEMENT_POLICY = {**TEST_POLICY, "cohort": "non_jecam_carrot_potato_supplement_v1"}
 
@@ -25,6 +33,37 @@ def source_role(source_name):
 def completed_sources(report_folder, policy=None):
     paths, _ = adaptive.resolve_collection(report_folder, policy)
     return pilot_sources.load_sources(paths)
+
+
+def kenya_cabbage_sources(report_folder):
+    """Load the pinned 2.5 m Kenya cabbage inputs for the primary test set."""
+    from crop_pipeline.windows.seasons import file_sha256
+
+    registration = Path(report_folder).parent / adaptive.COLLECTION_NAME / "kenya_cabbage_primary.json"
+    if not registration.is_file():
+        return []
+    data = json.loads(registration.read_text())
+    groups = set(data["parcel_groups"])
+    if len(groups) != 9 or data["inward_buffer_metres"] != JECAM_INWARD_BUFFER_METRES:
+        raise ValueError("Expected nine Kenya cabbage groups with a 2.5 m inward buffer")
+    paths = [Path(entry["path"]) for entry in data["handoffs"]]
+    for path, entry in zip(paths, data["handoffs"], strict=True):
+        if file_sha256(path) != entry["sha256"]:
+            raise ValueError(f"Modified Kenya cabbage handoff: {path}")
+    sources = pilot_sources.load_sources(paths)
+    found = set()
+    for source in sources:
+        if source_role(source["source_name"]) != KENYA_CABBAGE:
+            raise ValueError("Unexpected source in the Kenya cabbage registration")
+        region_path = Path(source["field_folder"]) / "sampled_download_regions.geojson"
+        for region in json.loads(region_path.read_text())["features"]:
+            props = region["properties"]
+            if props["crop"] != "cabbage" or props["partition"] != "test":
+                raise ValueError("Kenya cabbage input must be reserved for testing")
+            found.add(props["partition_group"])
+    if found != groups:
+        raise ValueError("Kenya cabbage handoffs differ from the pinned parcel groups")
+    return [{**source, "test_cohort": KENYA_CABBAGE} for source in sources]
 
 
 def source_footprints(sources):
@@ -56,13 +95,38 @@ def exclude_overlap(candidates, development):
     return [item for item in candidates if item["properties"]["partition_group"] not in excluded], excluded
 
 
-def prepare(report_folder, archive_root, features, provenance, limit, extra_batches=0, candidate_crops=None):
+def prepare(
+    report_folder,
+    archive_root,
+    features,
+    provenance,
+    limit,
+    extra_batches=0,
+    candidate_crops=None,
+    collect_all=False,
+    inward_buffer_metres=JECAM_INWARD_BUFFER_METRES,
+):
     candidates = [item for item in features if item["properties"]["source_dataset"] == "jecam"]
+    if collect_all:
+        from collections import Counter
+        selections = list(adaptive.root(report_folder, TEST_POLICY).glob("rounds/*/*/selection.json"))
+        current = {group for path in selections
+                   for group in adaptive.read_json(path, {}).get("groups", [])}
+        current_keys = {key for path in selections
+                        for key in adaptive.read_json(path, {}).get("physical_keys", [])}
+        candidates = [f for f in candidates
+                      if isinstance(f["properties"].get("year"), int)
+                      and (f["properties"]["partition_group"] in current
+                           or adaptive.physical_key(TEST, f["properties"]) not in current_keys)]
+        remaining = Counter(f["properties"]["crop"] for f in candidates
+                            if f["properties"]["partition_group"] not in current)
+        print("Remaining eligible known-year JECAM records:", dict(remaining), "| Total:", sum(remaining.values()))
     print(f"JECAM candidates: {len(candidates)} | Development overlap checked in notebook 05")
     return adaptive.prepare_round_batches(
         TEST, candidates, archive_root, report_folder,
         {**provenance, "cohort": "jecam", "development_overlap": "pending_notebook_05"},
         policy=TEST_POLICY, parcels_per_crop=limit, extra_batches=extra_batches, candidate_crops=candidate_crops,
+        ignore_target_feedback=collect_all, inward_buffer_metres=inward_buffer_metres,
     )
 
 

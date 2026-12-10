@@ -149,7 +149,10 @@ class CropHarvestLabelDownloadTests(unittest.TestCase):
     def test_notebook_fetches_missing_labels_before_hashing_the_run(self):
         import io
         from contextlib import chdir, redirect_stdout
+        from crop_pipeline import progress
 
+        # This test deliberately stops the notebook before its final cleanup cell.
+        self.addCleanup(progress.finish_notebook)
         repository = Path(__file__).resolve().parents[1]
         notebook_path = repository / "notebooks/data_collection/05_cropharvest_test_collection.ipynb"
         notebook = json.loads(notebook_path.read_text())

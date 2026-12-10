@@ -8,10 +8,10 @@ from crop_pipeline.output_layout import refresh
 
 class OutputLayoutTests(unittest.TestCase):
     def fixture(self, root):
-        image = root / "data/pipeline_work/annual_tifs/eurocrops/2021/tile.tif"
+        image = root / "data/pipeline_workspace/annual_sentinel2_imagery/eurocrops/2021/tile.tif"
         image.parent.mkdir(parents=True)
         image.write_bytes(b"original imagery")
-        run = root / "data/pipeline_work/analysis/external/external_fixture"
+        run = root / "data/pipeline_workspace/analysis/external/external_fixture"
         run.mkdir(parents=True)
         (run / "features_test.json").write_text('{"rows": {}}')
         return image, run
@@ -88,7 +88,7 @@ class OutputLayoutTests(unittest.TestCase):
             root = Path(folder)
             (root / "settings.local.json").write_text(json.dumps({
                 "report_root": "custom/inventory", "annual_archive_root": "storage/archive"}))
-            batch = root / "custom/adaptive_training/policy/rounds/0002/eurocrops_extra_1"
+            batch = root / "custom/collection_campaigns/policy/rounds/0002/eurocrops_extra_1"
             batch.mkdir(parents=True)
             plan = root / "storage/archive/run/collection_plan.json"
             plan.parent.mkdir(parents=True)

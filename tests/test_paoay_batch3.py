@@ -111,7 +111,7 @@ class FieldReviewTests(unittest.TestCase):
         (self.root/'pyproject.toml').write_text('[project]\nname="fixture"\n')
         (self.root/'src/crop_pipeline').mkdir(parents=True)
         (self.root/'settings.local.json').write_text(json.dumps({'report_root':'./inventory'}))
-        paoay=self.root/'paoay'
+        paoay=self.root/'paoay_application'
         for name,path in [('maps/map_stage.json',self.map),('crop_baseline/crop_baseline_stage.json',self.baseline),('screening/screening_stage.json',self.flags)]:
             write_stage_pointer(paoay/name,path)
         notebook=json.loads((ROOT/'notebooks/paoay/05_reference_field_review.ipynb').read_text())
@@ -147,7 +147,7 @@ class FiveNotebookWorkflowTests(unittest.TestCase):
             (root/'pyproject.toml').write_text('[project]\nname="fixture"\n')
             (root/'src/crop_pipeline').mkdir(parents=True)
             (root/'settings.local.json').write_text(json.dumps({'earth_engine_project':'fixture-project'}))
-            kmz=root/'data/paoay'
+            kmz=root/'data/paoay_boundaries'
             refs.write_kmz(kmz/'00 - Region of Interest.kmz',[
                 refs.placemark('Region of Interest',geometry=refs.polygon(120.7,16.6,120.703,16.603))])
             refs.write_kmz(kmz/'00 - Atok Boundary.kmz',[

@@ -147,6 +147,17 @@ class ParcelEvidenceTests(unittest.TestCase):
     def test_handoff_without_tifs_gives_no_examples(self):
         self.assertEqual(figures.parcel_evidence_examples({"regions": [], "quality_rows": []}), [])
 
+    def test_parcel_preview_accepts_missing_country_and_parcel_id(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            tif = Path(temporary) / "annual.tif"
+            self.write_tif(tif)
+            figure = figures.draw_parcel_evidence({
+                "source": "jrc_kenya_field_campaign", "crop": "cabbage",
+                "properties": {"source_year": 2022, "partition_group": "survey:123"},
+                "image_path": str(tif), "footprints": [],
+            })
+            self.assertIn("2022 · parcel survey:123", figure.texts[0].get_text())
+
 
 class NotebookFigureCellTests(unittest.TestCase):
     """Run only the figure cells of Training 01 and Testing 02 against saved-handoff fixtures."""

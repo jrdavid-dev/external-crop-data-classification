@@ -11,7 +11,7 @@ from crop_pipeline.source_workflow import ROUND_PARCELS_PER_CROP
 from crop_pipeline.sources import annual, sampling
 from crop_pipeline.windows.seasons import file_sha256
 
-COLLECTION_NAME = "adaptive_training"
+COLLECTION_NAME = "collection_campaigns"
 # Keep the legacy policy key stable: changing it would create another campaign
 # and abandon existing locked partitions. Source notebooks use the shared round
 # limit through prepare_round_batches instead.
@@ -56,7 +56,7 @@ def physical_key(source, properties):
 
 def prepare_batch(source, features, archive_root, report_folder, provenance,
                   inward_buffer_metres=10, policy=None, batch_label=None, round_parcels_per_crop=None, candidate_crops=None,
-                  count_existing_round=True, require_full_batch=False, eligible_groups=None):
+                  count_existing_round=True, require_full_batch=False, eligible_groups=None, ignore_target_feedback=False):
     """Select references before rasterization. Re-running a round selects the same parcels."""
     policy = policy or DEFAULT_POLICY
     candidate_crops = set(annual.TARGET_CROPS if candidate_crops is None else candidate_crops)
@@ -101,7 +101,7 @@ def prepare_batch(source, features, archive_root, report_folder, provenance,
             unique_physical.add(key)
             partition = "test" if policy.get("test_source") == source else partition_for(key, policy["seed"])
             deficit = feedback.get("counts", {}).get(p["crop"], {}).get(partition)
-            if feedback.get("targets_met") or (deficit and deficit["target_met"]):
+            if not ignore_target_feedback and (feedback.get("targets_met") or (deficit and deficit["target_met"])):
                 continue
             centre = shape(groups[group][0]["geometry"]).representative_point()
             stratum = (str(p.get("country", "")), str(p.get("year", "")),
@@ -138,7 +138,7 @@ def prepare_batch(source, features, archive_root, report_folder, provenance,
     context = {"campaign": str(campaign), "folder": str(folder), "round": round_number,
                "source": source, "policy": policy,
                "report_folder": str(folder / "inventory"),
-               "annual_tif_root": str(Path(archive_root).parent / "annual_tifs"),
+               "annual_tif_root": str(Path(archive_root).parent / "annual_sentinel2_imagery"),
                "candidate_parcels": len(selected["groups"]), "selection_status": selected["status"]}
     if not (require_full_batch and new_selection and selected_features):
         save_json(folder / "context.json", context)
@@ -323,7 +323,7 @@ def require_targets(report_folder, policy=None):
 def prepare_round_batches(source, features, archive_root, report_folder, provenance,
                           parcels_per_crop=ROUND_PARCELS_PER_CROP, inward_buffer_metres=10, candidate_crops=None,
                           extra_batches=0, policy=None, require_full_batch=False,
-                          development_top_up=None, top_up_number=1):
+                          development_top_up=None, top_up_number=1, ignore_target_feedback=False):
     """Resume saved plans and optionally add numbered batches in the current round."""
     if type(extra_batches) is not int or extra_batches < 0:
         raise ValueError("extra_batches must be a nonnegative integer")
@@ -467,7 +467,7 @@ def prepare_round_batches(source, features, archive_root, report_folder, provena
         batches.append(prepare_batch(source, features, archive_root, report_folder, provenance,
             inward_buffer_metres=inward_buffer_metres, batch_label=label, policy=policy,
             round_parcels_per_crop=parcels_per_crop, candidate_crops=candidate_crops,
-            require_full_batch=require_full_batch,
+            require_full_batch=require_full_batch, ignore_target_feedback=ignore_target_feedback,
             count_existing_round=development_top_up is None, eligible_groups=eligible_groups))
     for index in range(1, extra_batches + 1):
         batch_label = expand_empty_selection(f"extra_{index:04d}")
@@ -477,7 +477,8 @@ def prepare_round_batches(source, features, archive_root, report_folder, provena
         plan, context = prepare_batch(source, features, archive_root, report_folder, provenance,
             inward_buffer_metres=inward_buffer_metres, batch_label=batch_label, policy=policy,
             round_parcels_per_crop=parcels_per_crop, candidate_crops=candidate_crops,
-            count_existing_round=False, require_full_batch=require_full_batch)
+            count_existing_round=False, require_full_batch=require_full_batch,
+            ignore_target_feedback=ignore_target_feedback)
         batches.append((plan, context))
         if plan is None:
             break

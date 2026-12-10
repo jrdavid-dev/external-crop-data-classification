@@ -1,6 +1,16 @@
 # Training
 
-Run `01_train_and_validate.ipynb`, then `02_freeze_models.ipynb` after preprocessing 03. Outputs go to `pipeline_outputs/training/run_<id>/`. See [handoffs and safeguards](../../docs/workflow.md#training-and-external-testing). Each notebook runs in a fresh kernel.
+Run Training 01 after Preprocessing 03. It uses the verified Testing 03 DTW
+selection of 375 training and 125 locked validation parcels per crop for both
+matched window models. Training 02 freezes the fitted baselines.
+
+[Training 03](03_matched_model_tuning.ipynb) then tunes the forest on geographic
+training folds and compares Random Forest, RBF SVM and XGBoost on the locked
+development validation split. It prints each Random Forest candidate and fold,
+then the final model fits and scoring. A matching verified comparison is reused
+by default. Set `reuse_completed = False` in the notebook to refit all candidates.
+Testing 01 reads the frozen baselines and the
+170-parcel holdout sealed by Training 01. See [workflow details](../../docs/workflow.md#training-and-external-testing).
 
 For an optional geographic validation diagnostic, pass the saved development
 features, their run's validation directory, and a new output path:

@@ -84,7 +84,7 @@ From the repository root, with the saved local study handoff present:
   pipeline_outputs/testing/reproduced_external_report --revised-scope
 ```
 
-Omit `--revised-scope` and use a different new output directory to reproduce the original reporting scope. For the saved comparator and diagnostic reports, use [Testing 03](../notebooks/testing/03_model_comparisons.ipynb), [Training 03](../notebooks/training/03_matched_model_tuning.ipynb), and [Testing 04](../notebooks/testing/04_error_analysis_and_diagnostics.ipynb). They use local frozen inputs for the archived results. The optional refit branches are only needed to create fresh comparator runs. The manifest covers the external study and records no designated Paoay application model.
+Omit `--revised-scope` and use a different new output directory to reproduce the original reporting scope. The saved comparator and diagnostic reports remain under the run directories listed above. [Training 03](../notebooks/training/03_matched_model_tuning.ipynb) runs the current development classifier comparison. The manifest covers the external study and records no designated Paoay application model.
 
 The checksum verification and Batch 1 reporting commands resolve paths from
 the local checkout. Some older model and imagery receipts embed their original

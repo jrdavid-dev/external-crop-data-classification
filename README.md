@@ -53,8 +53,8 @@ separate from primary external evaluation.
 
 ## Data and outputs
 
-Authoritative working data is under **`data/pipeline_work/`**; upstream reference
-files are under `data/external/`. Annual TIFFs, masks, transport caches and
+Authoritative working data is under **`data/pipeline_workspace/`**; upstream reference
+files are under `data/source_datasets/`. Annual TIFFs, masks, transport caches and
 collection ledgers must stay together. `pipeline_outputs/` provides collection/
 preprocessing navigation and native training/testing run folders. See
 [storage and organized outputs](docs/storage_layout.md) for paths and refresh commands.

@@ -7,11 +7,13 @@ source selection, imagery rules and external model feature schemas are unchanged
 from collections import Counter
 import json
 from pathlib import Path
+from shutil import copyfile
+from tempfile import mkdtemp
 
 from crop_pipeline.analysis_workflow import resolve_stage_pointer, write_stage_pointer
 from crop_pipeline.common import save_json
 from crop_pipeline.output_layout import refresh
-from crop_pipeline.sources import adaptive
+from crop_pipeline.sources import adaptive, test_cohort
 from crop_pipeline.windows import external, seasons
 
 STAGES = ("quality", "windows", "features")
@@ -28,13 +30,18 @@ _COMPATIBLE_QUALITY_CODE = {
     Path(__file__).resolve(): "704dc217236aa7918b6a0152a5098088f21eecf2f0d74c86d7e4568d1d5a2ced",
     Path(external.__file__).resolve(): "e2d072d4ccb123d0e4acb11e25891c9c30c1640162ecdae48ebcc05b185a5bae",
 }
+# The first final-timing implementation produced the same quality-stage data.
+_PRE_MATCHED_EXPORT_QUALITY_CODE = {
+    Path(__file__).resolve(): "589206e9aa36cbcef8c472c30995a72733679098bbdc572c866405796eff4e3f",
+    Path(external.__file__).resolve(): "2f1059c28ca281f21d6d2079dde906d0377849c9d8977ed8d36d774ee990fde9",
+}
 
 
 def paths(repository):
     root = Path(repository).resolve()
     settings_path = root / "settings.local.json"
     settings = json.loads(settings_path.read_text()) if settings_path.exists() else {}
-    report = (root / Path(settings.get("report_root", "data/pipeline_work/inventory")).expanduser()).resolve()
+    report = (root / Path(settings.get("report_root", "data/pipeline_workspace/inventory")).expanduser()).resolve()
     return root, report, report.parent / "analysis/external"
 
 
@@ -84,7 +91,9 @@ def verify(handoff, stage):
         saved_path = Path(path)
         compatible = (
             (stage in {"quality", "windows"} and _PRE_STREAMING_CODE.get(saved_path) == digest)
-            or (stage == "quality" and _COMPATIBLE_QUALITY_CODE.get(saved_path) == digest)
+            or (stage == "quality" and digest in {
+                _COMPATIBLE_QUALITY_CODE.get(saved_path), _PRE_MATCHED_EXPORT_QUALITY_CODE.get(saved_path),
+            })
         )
         if compatible and saved_path.is_file():
             continue
@@ -202,30 +211,54 @@ def write_window_counts(path, data):
     ])
 
 
-def select(repository, quality_handoff=None):
+def select(repository, quality_handoff=None, *, final_timing=False):
     root, report, _ = paths(repository)
     pending(root, "windows")
     quality = choose_input(root, quality_handoff, "quality")
     check_snapshot(quality, report)
-    existing = quality.parent / "windows.json"
+    retry_pointer = quality.parent / "windows_retry.json"
+    existing = (resolve_stage_pointer(retry_pointer) if final_timing and retry_pointer.is_file()
+                else quality.parent / "windows.json")
     if record_path(existing).exists():
         handoff = verify(existing, "windows")
-    else:
-        if existing.exists() or (quality.parent / "greenup").exists():
+        policy = handoff.parent / "seasons/automatic_timing_policy.json"
+        saved_mode = policy.is_file() and json.loads(policy.read_text()).get("final_timing", False)
+        if saved_mode != final_timing:
+            raise ValueError("Saved windows use a different recipe. Choose the original recipe or start a fresh imagery audit.")
+        refresh(root)
+        write_stage_pointer(pointer(root, "windows"), handoff)
+        return handoff
+
+    options = {"final_timing": True} if final_timing else {}
+    run = quality.parent
+    if existing.exists() or (run / "greenup").exists() or (run / "seasons").exists():
+        if not final_timing:
             raise FileExistsError("Partial window outputs exist. Start a new imagery audit to preserve this attempt")
-        handoff = external.select(quality, report, summarize=write_window_counts)
-        check_snapshot(quality, report)
-        counts = handoff.parent / "window_counts.csv"
-        return publish(root, "windows", handoff, [handoff, quality, quality.parent / "collection_snapshot.json", counts])
-    refresh(root)
-    write_stage_pointer(pointer(root, "windows"), handoff)
+        run = Path(mkdtemp(dir=run.parent, prefix="external_windows_retry_"))
+        copyfile(quality.parent / "collection_snapshot.json", run / "collection_snapshot.json")
+        options["output"] = run
+        print(f"Reusing the saved quality audit in a new window attempt: {run}", flush=True)
+    handoff = external.select(quality, report, summarize=write_window_counts, **options)
+    check_snapshot(quality, report)
+    counts = handoff.parent / "window_counts.csv"
+    timing = handoff.parent / "seasons/automatic_timing_policy.json"
+    timing_files = [timing] if timing.is_file() else []
+    if final_timing:
+        from crop_pipeline import aligned_month_check
+        from crop_pipeline.windows import matched_window_export, workflow
+
+        timing_files.extend([aligned_month_check.__file__, matched_window_export.__file__, workflow.__file__])
+    handoff = publish(root, "windows", handoff, [
+        handoff, quality, handoff.parent / "collection_snapshot.json", counts, *timing_files])
+    if run != quality.parent:
+        write_stage_pointer(retry_pointer, handoff)
     return handoff
 
 
 def coverage_rows(development, test):
     """Final capped field/pixel counts, including absent crops and unmet budgets."""
     result = []
-    for cohort in ("fixed_full", "aligned_full", "fixed_matched", "aligned_matched"):
+    for cohort in development["rows"]:
         rows = development["rows"][cohort] + test["rows"][cohort]
         for partition in PARTITIONS:
             for crop in CROPS:
@@ -247,10 +280,15 @@ def test_population_coverage(test):
                        for rows in test["rows"].values() for row in rows)
     empty_development = {"rows": {name: [] for name in test["rows"]}}
     result = []
-    for population in [*sorted(populations), "combined"]:
+    scopes = sorted(populations)
+    if test_cohort.KENYA_CABBAGE in populations:
+        scopes.append("primary")
+    for population in [*scopes, "combined"]:
         scoped = {"rows": {
             name: [r for r in rows if population == "combined"
-                   or r.get("test_cohort", "jecam") == population]
+                   or r.get("test_cohort", "jecam") == population
+                   or (population == "primary"
+                       and r.get("test_cohort", "jecam") in test_cohort.PRIMARY_TEST_COHORTS)]
             for name, rows in test["rows"].items()
         }}
         result.extend({"test_population": population, **row}
@@ -287,7 +325,7 @@ def export_features(repository, window_handoff=None):
 
 
 def write_feature_reports(handoff, development, test_data):
-    primary = {"rows": {name: [r for r in rows if r.get("test_cohort", "jecam") == "jecam"]
+    primary = {"rows": {name: [r for r in rows if r.get("test_cohort", "jecam") in test_cohort.PRIMARY_TEST_COHORTS]
                         for name, rows in test_data["rows"].items()}}
     rows = coverage_rows(development, primary)
     counts = handoff.parent / "usable_samples.csv"
@@ -306,7 +344,7 @@ def write_feature_reports(handoff, development, test_data):
             "| Cohort | Partition | Crop | Parcel groups | Pixels | Parcel shortfall | Pixel shortfall |",
             "| --- | --- | --- | ---: | ---: | ---: | ---: |"]
     text += [f"| {r['cohort']} | {r['partition']} | {r['crop']} | {r['usable_parcel_groups']} | {r['usable_pixels']} | {r['parcel_shortfall']} | {r['pixel_shortfall']} |" for r in rows]
-    text += ["", "The table shows development and primary JECAM coverage.",
-             "See test_population_coverage.csv for JECAM, each supplement and the combined external pool.",
+    text += ["", "The table shows development and main test coverage.",
+             "See test_population_coverage.csv for each source cohort and the combined external pool.",
              "Original imagery masks, 0.80 coverage requirement, eight-bin completeness and timing rules apply to all cohorts."]
     report_path.write_text("\n".join(text) + "\n")

@@ -1,7 +1,7 @@
 """Separate, immutable local training and external-test notebook outputs.
 
-Collection state is never read or written. Default inputs come from completed
-preprocessing; explicit paths allow an earlier snapshot while collection grows.
+Collection state is never read or written. The active notebooks opt into the
+verified DTW split; explicit paths support historical snapshots.
 """
 
 import csv
@@ -14,6 +14,7 @@ from crop_pipeline.analysis_workflow import resolve_stage_pointer, write_stage_p
 from crop_pipeline.common import save_json
 from crop_pipeline import preprocessing_workflow
 from crop_pipeline.training import earth_engine, source_holdout
+from crop_pipeline.sources import test_cohort
 from crop_pipeline.windows import seasons
 
 
@@ -94,23 +95,35 @@ def _check_development(data):
             groups[group] = identity
 
 
-def train(repository, development_path=None):
+def train(repository, development_path=None, *, use_dtw=False):
     """Fit/tune development models only; each deliberate call creates a new run."""
     _pending(repository, 'training', 'training')
     _pending(repository, 'training', 'models')
     source = _features(repository, development_path)
-    data = _read(source)
+    provenance = {}
+    if use_dtw and not development_path:
+        from crop_pipeline.training import dtw_workflow
+
+        dtw, _, selected, data, tropical, _, _ = dtw_workflow.verified_features(repository)
+        holdout = dtw_workflow.subset(tropical, selected, {"held_out"})
+        provenance = {"dtw_handoff": str(dtw), "dtw_handoff_sha256": seasons.file_sha256(dtw)}
+    else:
+        data = _read(source)
     _check_development(data)
     run = _new_run(repository, 'training')
     # Snapshot the verified feature bytes without expanding the compact export.
     snapshot = run / 'features_development.json'
-    if data.get('split_mode') == 'fresh_matched_first':
+    if provenance:
+        save_json(run / 'parcel_selection.json', selected)
+        save_json(run / 'features_holdout.json', holdout)
+        save_json(snapshot, data)
+    elif data.get('split_mode') == 'fresh_matched_first':
         shutil.copyfile(source, snapshot)
     else:
         save_json(snapshot, data)
     index = source_holdout.freeze(snapshot, destination=run / 'validation')
     receipt = _seal(run, 'training', development_source=str(source),
-                    candidate_index=str(index), implementation_sha256=seasons.file_sha256(source_holdout.__file__))
+                    candidate_index=str(index), **provenance, implementation_sha256=seasons.file_sha256(source_holdout.__file__))
     return _publish(repository, 'training', 'training', receipt)
 
 
@@ -143,17 +156,48 @@ def freeze(repository, training_handoff=None):
     return _publish(repository, 'training', 'models', receipt)
 
 
-def evaluate(repository, test_path=None, models_handoff=None):
+def evaluate(repository, test_path=None, models_handoff=None, *, population="all", require_dtw=False):
     """Score the frozen model set once per output run; never alter training."""
-    _pending(repository, 'testing', 'scores')
-    _pending(repository, 'testing', 'report')
-    handoff, _ = _verify(_input(repository, models_handoff, 'training', 'models'), 'models_stage')
-    source = _features(repository, test_path, test=True)
-    data = _read(source)
+    if population not in {"all", "primary", "supplemental"}:
+        raise ValueError("Unknown test population")
+    area = "supplemental_testing" if population == "supplemental" else "testing"
+    _pending(repository, area, 'scores')
+    _pending(repository, area, 'report')
+    handoff, models = _verify(_input(repository, models_handoff, 'training', 'models'), 'models_stage')
+    training_path, training = _verify(models["training_handoff"], "training")
+    provenance = {}
+    if training.get("dtw_handoff") and population != "supplemental":
+        population = "primary"
+        from crop_pipeline.training import dtw_workflow
+
+        source = training_path.parent / "features_holdout.json"
+        data = _read(source)
+        selected = _read(training_path.parent / "parcel_selection.json")
+        dtw_workflow.verify_partition(data, selected, {"held_out"})
+        if test_path and _read(_features(repository, test_path, test=True)) != data:
+            raise ValueError("DTW models require the exact saved DTW holdout feature snapshot")
+        provenance = {"training_handoff": str(training_path), "dtw_handoff": training["dtw_handoff"],
+                      "holdout_ids": sorted(group for group, parcel in selected.items()
+                                            if parcel["partition"] == "held_out")}
+    else:
+        if require_dtw:
+            raise ValueError("Run Training 01 and 02 with the default DTW split before Testing 01")
+        source = _features(repository, test_path, test=True)
+        data = _read(source)
     source_holdout.require_matching(data['rows'])
     for rows in data['rows'].values():
         source_holdout.checked_rows(rows, True)
-    run = _new_run(repository, 'testing')
+    if population != "all":
+        primary = population == "primary"
+        data["rows"] = {name: [
+            row for row in rows
+            if (row.get("test_cohort", "jecam") in test_cohort.PRIMARY_TEST_COHORTS) == primary
+        ] for name, rows in data["rows"].items() if name.endswith("_matched")}
+        data["test_cohorts"] = [
+            name for name in data.get("test_cohorts", ())
+            if (name in test_cohort.PRIMARY_TEST_COHORTS) == primary
+        ]
+    run = _new_run(repository, area)
     snapshot = run / 'features_test.json'
     save_json(snapshot, data)
     reports, predictions = run / 'reports', run / 'predictions'
@@ -168,23 +212,39 @@ def evaluate(repository, test_path=None, models_handoff=None):
             cohorts.add(cohort)
             if groups.setdefault(row["partition_group"], cohort) != cohort:
                 raise ValueError("Test parcel appears in multiple test cohorts")
-    supplements = cohorts - {"jecam"}
-    if any(not name.isascii() or not name.replace("_", "").isalnum() or name == "combined"
+    supplements = cohorts - test_cohort.PRIMARY_TEST_COHORTS
+    has_kenya = test_cohort.KENYA_CABBAGE in cohorts
+    if any(not name.isascii() or not name.replace("_", "").isalnum() or name in {"combined", "primary"}
            for name in supplements):
         raise ValueError("Invalid supplemental test cohort name")
-    scopes = ["jecam", *sorted(supplements)]
+    scopes = ["jecam"]
+    if has_kenya:
+        scopes.extend(["primary", test_cohort.KENYA_CABBAGE])
+    scopes.extend(sorted(supplements))
     if supplements:
         scopes.append("combined")
+    if population == "primary":
+        scopes = ["primary", "jecam", *([test_cohort.KENYA_CABBAGE] if has_kenya else [])]
+    elif population == "supplemental":
+        if not supplements:
+            raise ValueError("No supplemental cohorts are registered in this feature export")
+        scopes = sorted(supplements)
     for scope in scopes:
         report_folder = reports if scope == "jecam" else reports / scope
         prediction_folder = predictions if scope == "jecam" else predictions / scope
         report_folder.mkdir(exist_ok=True)
         prediction_folder.mkdir(exist_ok=True)
         _score_scope(snapshot, model_index, report_folder, prediction_folder, scope)
+    if provenance:
+        for name in ("fixed_matched", "aligned_matched"):
+            with (predictions / "primary" / f"{name}_test_parcels.csv").open(newline="") as stream:
+                scored_ids = sorted(row["partition_group"] for row in csv.DictReader(stream))
+            if scored_ids != provenance["holdout_ids"]:
+                raise ValueError(f"{name} predictions do not match the saved DTW holdout IDs")
     save_json(reports / "test_scopes.json", scopes)
     receipt = _seal(run, 'scores', models_handoff=str(handoff),
-                    models_handoff_sha256=seasons.file_sha256(handoff), test_source=str(source))
-    return _publish(repository, 'testing', 'scores', receipt)
+                    models_handoff_sha256=seasons.file_sha256(handoff), test_source=str(source), population=population, **provenance)
+    return _publish(repository, area, 'scores', receipt)
 
 
 def _score_scope(snapshot, model_index, reports, predictions, scope):
@@ -206,23 +266,37 @@ def _score_scope(snapshot, model_index, reports, predictions, scope):
     save_json(reports / 'majority_baseline.json', baseline)
 
 
-def report(repository, scores_handoff=None):
+def report(repository, scores_handoff=None, *, area="testing", require_dtw=False):
     """Summarize saved scores without selecting or refitting any model."""
-    _pending(repository, 'testing', 'report')
-    handoff, _ = _verify(_input(repository, scores_handoff, 'testing', 'scores'), 'scores')
+    _pending(repository, area, 'report')
+    handoff, scores_data = _verify(_input(repository, scores_handoff, area, 'scores'), 'scores')
+    if require_dtw and not scores_data.get("dtw_handoff"):
+        raise ValueError("Run Testing 01 with the default DTW models before Testing 02")
+    if scores_data.get("dtw_handoff"):
+        from crop_pipeline.training import dtw_workflow
+
+        training_path, _ = _verify(scores_data["training_handoff"], "training")
+        selected = _read(training_path.parent / "parcel_selection.json")
+        test_data = _read(handoff.parent / "features_test.json")
+        dtw_workflow.verify_partition(test_data, selected, {"held_out"})
+        if set(scores_data["holdout_ids"]) != {
+            group for group, parcel in selected.items() if parcel["partition"] == "held_out"
+        }:
+            raise ValueError("Testing 01 holdout IDs differ from the saved DTW split")
     reports = handoff.parent / 'reports'
     receipt = reports / 'diagnostics/report.json'
     if receipt.exists():
         _verify(receipt, 'report')
-        return _publish(repository, 'testing', 'report', receipt)
+        return _publish(repository, area, 'report', receipt)
     scope_file = reports / "test_scopes.json"
     scopes = _read(scope_file) if scope_file.exists() else ["jecam"]
+    supplemental = scores_data.get("population") == "supplemental"
     per_crop, confusion = [], []
     lines = ['# External test results', '',
-             'Frozen development models evaluated on the primary JECAM and available supplemental test cohorts. '
+             'Frozen development models evaluated on the selected external test cohorts. '
              'Predictions average pixel probabilities within each parcel. '
              'These results do not measure Paoay accuracy.', '',
-             'Matched cohorts hold locations constant; full cohorts can have different coverage. '
+             'Matched comparisons use the same parcel and pixel locations. '
              'The baseline predicts the most common training parcel crop. '
              'Missing crops suppress the three-class macro-F1. No test-based model selection.', '',
              '| Test population | Window cohort | Coverage status | Macro-F1 | Training-majority baseline F1 | Meets F1 criteria |',
@@ -230,7 +304,7 @@ def report(repository, scores_handoff=None):
     for scope in scopes:
         folder = reports if scope == "jecam" else reports / scope
         scores = _read(folder / "test_scores.json")
-        baselines = _read(folder / "majority_baseline.json")
+        baselines = {} if supplemental else _read(folder / "majority_baseline.json")
         for name, metrics in scores.items():
             baseline = baselines.get(name, {}).get('metrics', {})
             macro, baseline_macro = metrics.get('macro_f1'), baseline.get('macro_f1')
@@ -239,10 +313,13 @@ def report(repository, scores_handoff=None):
                 passes = (macro >= .5 and macro > baseline_macro
                           and all(item['f1'] >= .5 for item in metrics['per_crop'].values()))
                 outcome = 'yes' if passes else 'no'
-            lines.append(f"| {scope} | {name} | {metrics['status']} | {metrics.get('macro_f1', 'unavailable')} | "
-                         f"{baseline.get('macro_f1', 'unavailable')} | {outcome} |")
+            if not supplemental:
+                lines.append(f"| {scope} | {name} | {metrics['status']} | {metrics.get('macro_f1', 'unavailable')} | "
+                             f"{baseline.get('macro_f1', 'unavailable')} | {outcome} |")
             for crop, values in metrics.get('per_crop', {}).items():
-                per_crop.append({'test_population': scope, 'cohort': name, 'crop': crop, **values, **metrics['coverage'][crop]})
+                coverage = metrics['coverage'][crop]
+                if not supplemental or coverage['parcels']:
+                    per_crop.append({'test_population': scope, 'cohort': name, 'crop': crop, **values, **coverage})
             for i, actual in enumerate(metrics.get('classes', [])):
                 for j, predicted in enumerate(metrics['classes']):
                     confusion.append({'test_population': scope, 'cohort': name, 'actual': actual, 'predicted': predicted,
@@ -250,10 +327,23 @@ def report(repository, scores_handoff=None):
     # Diagnostics live separately from sealed scoring files.
     diagnostics = reports / 'diagnostics'
     diagnostics.mkdir(exist_ok=False)
-    lines += ['', 'The F1 criteria require macro-F1 of at least 0.50, a score above the baseline, '
-               'and F1 of at least 0.50 for every crop.']
+    if supplemental:
+        lines = [
+            '# Supplemental test results', '',
+            'Parcel-level scores for each crop represented in a supplemental campaign.', '',
+            '| Campaign | Window cohort | Crop | Parcels | Pixels | Precision | Recall | F1 |',
+            '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |',
+        ]
+        lines.extend(
+            f"| {row['test_population']} | {row['cohort']} | {row['crop']} | {row['parcels']} | {row['pixels']} | "
+            f"{row['precision']:.3f} | {row['recall']:.3f} | {row['f1']:.3f} |"
+            for row in per_crop
+        )
+    else:
+        lines += ['', 'The F1 criteria require macro-F1 of at least 0.50, a score above the baseline, '
+                   'and F1 of at least 0.50 for every crop.']
     seasons.write_records(diagnostics / 'per_crop.csv', per_crop)
     seasons.write_records(diagnostics / 'confusion_matrices.csv', confusion)
     (diagnostics / 'results.md').write_text('\n'.join(lines) + '\n')
     receipt = _seal(diagnostics, 'report', scores_handoff=str(handoff))
-    return _publish(repository, 'testing', 'report', receipt)
+    return _publish(repository, area, 'report', receipt)

@@ -27,12 +27,18 @@ TUNING_CANDIDATES = {
 }
 
 
-def select_settings(baseline, train, columns, folds):
+def select_settings(baseline, train, columns, folds, *, progress=None):
     fold_rows = comparison.spatial_fold_rows(train, folds)
-    scores = {
-        label: comparison.spatial_scores(clone(baseline).set_params(**params), columns, fold_rows)
-        for label, params in TUNING_CANDIDATES.items()
-    }
+    prepared = comparison.prepare_spatial_folds(columns, fold_rows)
+    scores = {}
+    for label, params in TUNING_CANDIDATES.items():
+        def report_fold(number, total):
+            if progress is not None:
+                progress(f"Random Forest tuning · {label} · fold {number}/{total}")
+
+        scores[label] = comparison.spatial_scores(
+            clone(baseline).set_params(**params), columns, fold_rows, prepared=prepared, progress=report_fold,
+        )
     # max keeps the earliest candidate on exact ties, favoring the original.
     return max(scores, key=lambda label: scores[label]["macro_f1"]), scores
 

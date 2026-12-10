@@ -397,7 +397,7 @@ class FinalWorkflowTests(unittest.TestCase):
         (root/'pyproject.toml').write_text('[project]\nname="fixture"\n')
         (root/'src/crop_pipeline').mkdir(parents=True)
         (root/'settings.local.json').write_text(json.dumps({'report_root':'./inventory'}))
-        paoay=root/'paoay'
+        paoay=root/'paoay_application'
         prediction_pointer=paoay/'predictions/prediction_stage.json'
         write_stage_pointer(prediction_pointer,self.prediction)
         def run(name):

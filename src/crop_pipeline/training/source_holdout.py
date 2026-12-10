@@ -21,7 +21,7 @@ STATUS = "unvalidated_external_parcel_prototype"
 
 
 def checked_rows(rows, test):
-    sources = {test_cohort.TEST} if test else test_cohort.DEVELOPMENT
+    sources = {test_cohort.TEST, test_cohort.KENYA_CABBAGE} if test else test_cohort.DEVELOPMENT
     splits = {"test"} if test else {"train", "validation"}
     if any(row["partition"] not in splits
            or (row["source_dataset"] not in sources
@@ -41,11 +41,13 @@ def require_matching(rows):
         raise ValueError("Matched cohorts must use the same unique pixel locations")
 
 
-def parcel_metrics(model, rows, columns):
+def parcel_metrics(model, rows, columns, *, matrix=None):
     grouped = defaultdict(list)
     labels = {}
     sites = {}
-    for row, probabilities in zip(rows, model.predict_proba(exploratory.feature_matrix(rows, columns))):
+    if matrix is None:
+        matrix = exploratory.feature_matrix(rows, columns)
+    for row, probabilities in zip(rows, model.predict_proba(matrix)):
         group = row["partition_group"]
         if group in labels and labels[group] != row["crop"]:
             raise ValueError(f"Conflicting labels for {group}")
@@ -97,7 +99,7 @@ def freeze(development_path, *, destination=None):
     })
     manifests = {}
     validation_results = {}
-    for cohort in ("full", "matched"):
+    for cohort in ("full", "matched") if "fixed_full" in data["rows"] else ("matched",):
         pair = {name: checked_rows(data["rows"][f"{name}_{cohort}"], False)
                 for name in ("fixed", "aligned")}
         for name, rows in pair.items():
@@ -177,6 +179,8 @@ def score(test_path, model_index, *, destination=None, predictions_directory=Non
     predictions_directory = Path(predictions_directory) if predictions_directory is not None else destination
     scores = {}
     for name, entry in index.items():
+        if name not in data["rows"] and name.endswith("_full"):
+            continue
         path = Path(entry["path"])
         if seasons.file_sha256(path) != entry["sha256"]:
             raise ValueError("Frozen model manifest changed")
@@ -189,7 +193,8 @@ def score(test_path, model_index, *, destination=None, predictions_directory=Non
         if set(manifest["development_groups"]) & {row["partition_group"] for row in all_rows}:
             raise ValueError("Test parcel overlaps a development group")
         rows = [row for row in all_rows if scope == "combined"
-                or row.get("test_cohort", "jecam") == scope]
+                or row.get("test_cohort", "jecam") == scope
+                or (scope == "primary" and row.get("test_cohort", "jecam") in test_cohort.PRIMARY_TEST_COHORTS)]
         if not rows:
             scores[name] = {"status": "no_usable_test_rows"}
             continue

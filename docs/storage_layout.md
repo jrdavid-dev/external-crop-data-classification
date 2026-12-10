@@ -1,21 +1,51 @@
 # Storage and organized outputs
 
-All sources share **`data/pipeline_work/`**. Upstream reference downloads remain
-under `data/external/`. Local settings, raw data and generated artifacts stay out
+All sources share **`data/pipeline_workspace/`**. Upstream reference downloads remain
+under `data/source_datasets/`. Local settings, raw data and generated artifacts stay out
 of Git. Collection notebooks resolve relative archive paths against the repository.
 
-| Path under `data/pipeline_work/` | Contents |
+| Path under `data/pipeline_workspace/` | Contents |
 | --- | --- |
-| `annual_archive/` | Reference snapshots, masks, transport caches and acquisition metadata |
-| `annual_tifs/` | Annual TIFFs, named bands and checksum indexes |
-| `adaptive_training/` | Campaign policies, locked selections, plans, states and completion receipts |
-| `inventory/`, `progress/` | Saved collection reports and progress logs |
+| `imagery_collection_records/` | Reference snapshots, masks, transport caches and acquisition metadata |
+| `annual_sentinel2_imagery/` | Annual TIFFs, named bands and checksum indexes |
+| `collection_campaigns/` | Campaign policies, locked selections, plans, states and completion receipts |
+| `inventory/`, `workflow_logs/` | Saved collection reports and progress logs |
 | `analysis/` | Quality/window/feature snapshots and older experiments |
-| `paoay/` | Local application bundles where present |
+| `paoay_application/` | Local application bundles where present |
 
 `report_root` locates the inventory and its sibling campaign/analysis directories.
-`annual_archive_root` can select an external drive; `annual_tifs` is its sibling.
+`annual_archive_root` can select an external drive; `annual_sentinel2_imagery` is its sibling.
 Absolute custom paths remain supported. Keep the drive connected while using its data.
+
+## Folder names and saved paths
+
+`data/source_datasets/` holds upstream reference datasets. Its prepared collection
+snapshots are in `collection_ready_references_2025/`, inventory inputs in
+`crop_reference_inventory_2025/`, audit reports in `reference_audit_reports/`, and
+original EuroCrops downloads in `eurocrops_original_downloads/`.
+`data/paoay_boundaries/` holds original local boundary inputs;
+`data/pipeline_workspace/paoay_application/` holds local processing artifacts.
+
+The folder rename migration records file checksums before moving any data and
+verifies them after the moves. It then backs up original metadata and updates
+saved paths, dependent checksums, recorded sizes, and navigation links. Parcel
+assignments, campaign IDs, content-addressed filenames, imagery, and historical
+transfer hashes retain their identities. Notebook outputs and documentation
+history retain their original paths as historical evidence. Compressed delivery
+packages are preserved as original snapshots.
+
+Local recovery inventories and original metadata backups are under
+`data/storage_migrations/`. Keep these with your data backup. The configuration
+key `annual_archive_root` remains supported; its default value now points to
+`data/pipeline_workspace/imagery_collection_records/`.
+
+The December 1, 2026 rename verified 145,320 data files, rebased 42,302
+metadata files, and verified the original metadata backup. Checks preserved
+7,694 locked assignments, loaded 120 source handoffs from 90 completed batches,
+and reused caches for all 120 completed source roots. Temporary aliases were
+removed after verification. Twelve pre-existing dangling navigation shortcuts
+were removed with their targets recorded locally; no datasets were deleted.
+The full local suite passed 589 tests. These are storage and software checks.
 
 ## Organized outputs
 
@@ -65,7 +95,7 @@ imagery; copying links alone does not copy their contents. Back up authoritative
 data and your private settings separately, without distributing credentials.
 
 Both former `sen4agrinet_work` locations have been removed. Saved runtime paths
-and dependent metadata checksums now use `data/pipeline_work/` directly. Original
+and dependent metadata checksums now use `data/pipeline_workspace/` directly. Original
 metadata and before/after checksums are retained locally under
 `data/storage_migrations/`; detailed dated evidence is in the
 [storage migration history](history/storage_migration.md). Do not rewrite receipts

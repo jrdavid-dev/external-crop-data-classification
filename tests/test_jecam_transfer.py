@@ -91,6 +91,21 @@ class JecamTransferTests(unittest.TestCase):
                              {"excluded_parcels": ["overlap"]})
             self.assertTrue((imported / "year_0000/tiffs/000000.tif").is_file())
 
+    def test_delegated_development_sources_export_and_import_independently(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sender, receiver = root / "sender/inventory", root / "receiver/inventory"
+            for source in ("netherlands_brp", "mainland_france_rpg"):
+                completed_batch(sender, source, {source: (1, 1, 3, 3)})
+            for source in ("netherlands_brp", "mainland_france_rpg"):
+                destination = root / source
+                [bundle] = jecam_transfer.export_completed(sender, destination, source)
+                self.assertEqual(jecam_transfer.verify_bundle(bundle, source)["selection"]["groups"],
+                                 [source])
+                [imported] = jecam_transfer.import_completed(receiver, destination, source)
+                self.assertEqual(jecam_transfer.read(imported / "selection.json")["assignments"],
+                                 {source: "train"})
+
     def test_checksum_and_conflict_leave_existing_pending_batch_unchanged(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

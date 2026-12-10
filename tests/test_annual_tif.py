@@ -23,7 +23,7 @@ class AnnualTifTests(unittest.TestCase):
             path, receipt = pixel_tables.paths(tables, plan)
             source = {"year": 2020, "pixel_table_root": str(tables),
                       "pixel_table_index": {plan["fragment_id"]: {"path": str(receipt), "sha256": file_sha256(receipt)}}}
-            output = root / "annual_tifs/sen4agrinet/2020/campaign/round_0001"
+            output = root / "annual_sentinel2_imagery/sen4agrinet/2020/campaign/round_0001"
             index = annual_tif.export_source(source, output)
             annual = Path(index[plan["fragment_id"]]["path"])
             with rasterio.open(annual) as image:

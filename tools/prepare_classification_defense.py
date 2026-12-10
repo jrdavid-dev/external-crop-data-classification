@@ -142,7 +142,7 @@ def replay(classifier, columns, rows, saved, path):
 
 
 def audit_dates(inputs, fixed, aligned, sites):
-    raw_path = Path("data/external/cropharvest/labels.geojson")
+    raw_path = Path("data/source_datasets/cropharvest/labels.geojson")
     keys = {parcel.rsplit("|", 1)[-1] for parcel in fixed}
     properties = (f["properties"] for f in inputs.json(raw_path)["features"])
     source_key = lambda r: f"{r['dataset']}:{r['index']}"
@@ -265,7 +265,7 @@ def audit_quality(inputs, support):
 
 
 def local_evidence(inputs):
-    base = Path("data/pipeline_work/paoay")
+    base = Path("data/pipeline_workspace/paoay_application")
     ref = "eff4797788de4f7c3d98"
     geometry = base / f"references/bundles/{ref}/reference_areas.geojson"
     ledger = base / f"field_review/records/{ref}/observations.csv"

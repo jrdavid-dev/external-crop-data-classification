@@ -131,7 +131,7 @@ def _prepare_rows(rows, split):
 
 
 def export_window_handoff(reference_paths, output_root, split_path, coverage_path,
-                          analysis_mode="pilot", collection_name="adaptive_training", source_inputs_path=None):
+                          analysis_mode="pilot", collection_name="collection_campaigns", source_inputs_path=None):
     """Publish selected windows under an input-keyed directory, never replace old runs."""
     validate_mode(analysis_mode)
     reference_paths = list(map(Path, reference_paths))

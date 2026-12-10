@@ -46,11 +46,14 @@ class WindowAnalysis:
         self.plot_files = sorted((self.timeline_folder / 'composite_plots').glob('*.png'))
 
 
-    def select(self, *, candidates_only=False, excluded_sensitivity_groups=()):
+    def select(self, *, candidates_only=False, excluded_sensitivity_groups=(), final_timing=False, timing_only=False):
         self.detector_settings = dict(crop_workflow.DEFAULT_DETECTOR)
         self.detector_settings['relative_threshold'] = 0.2
         self.observed_path = self.timeline_folder / 'observed_timelines.json'
         self.observed_rows = json.loads(self.observed_path.read_text(encoding='utf-8')) if self.observed_path.exists() else []
+        if timing_only:
+            region_ids = {region["properties"]["fragment_id"] for region in self.regions}
+            self.observed_rows = [row for row in self.observed_rows if row["region_id"] in region_ids]
         self.observed_regions = {row['region_id'] for row in self.observed_rows}
         self.detector_rows = self.observed_rows + [row for row in self.composite_rows if row['region_id'] not in self.observed_regions]
         self.greenup_results = crop_workflow.detect_greenup(self.detector_rows, self.detector_settings)
@@ -92,9 +95,29 @@ class WindowAnalysis:
         self.configuration['automatic_timing_policy'] = {**timing_quality.DEFAULT_TIMING_POLICY, **self.configuration.get('automatic_timing_policy', {})}
         self.accepted_seasons, self.estimated_proposals, self.season_audit = season_workflow.select_season_windows(self.greenup_results, self.reviews, self.regions, self.configuration)
         self.estimated_windows, self.automatic_timing_rows, self.season_audit = season_workflow.qualify_estimated_windows(self.estimated_proposals, self.season_audit, self.detector_rows, self.configuration)
+        if final_timing:
+            from crop_pipeline import aligned_month_check as final_checks
+
+            candidates = season_workflow.identify_candidates(self.greenup_results)
+            rejected = {row["candidate_id"]: final_checks.timing_rejection(row)
+                        for row in self.season_audit}
+            observed = self.observed_rows
+            policy = self.configuration["automatic_timing_policy"]
+            for reason, months in (("boundary", final_checks.boundary_month_pairs),
+                                   ("disagreement", final_checks.disagreement_month_pairs)):
+                flagged = [row for row in candidates if rejected.get(row["candidate_id"]) == reason]
+                self.estimated_windows.extend(final_checks.alternate_windows(
+                    flagged, self.regions, observed, self.detector_settings, policy, months))
+            self.estimated_windows.extend(final_checks.longer_gap_windows(
+                candidates, rejected, self.regions, observed, self.detector_settings, policy))
+            unique = {}
+            for window in self.estimated_windows:
+                key = (window["region_id"], window["window_start"], window["window_end"])
+                unique.setdefault(key, window)
+            self.estimated_windows = list(unique.values())
         self.estimated_windows = cycle_windows.flag_four_month_context(self.estimated_windows, self.greenup_results)
         season_workflow.write_records(self.season_folder / 'automatic_timing_audit.csv', self.automatic_timing_rows)
-        season_workflow.save_json(self.season_folder / 'automatic_timing_policy.json', {'quality_policy': self.configuration['automatic_timing_policy'], 'cycle_selection_policy': self.configuration['cycle_selection_policy'], 'detector_parameters': self.detector_settings, 'independently_validated': False})
+        season_workflow.save_json(self.season_folder / 'automatic_timing_policy.json', {'quality_policy': self.configuration['automatic_timing_policy'], 'cycle_selection_policy': self.configuration['cycle_selection_policy'], 'detector_parameters': self.detector_settings, 'independently_validated': False, 'final_timing': final_timing})
         season_workflow.write_records(self.season_folder / 'season_review_audit.csv', self.season_audit)
         print('Reference-supported field-seasons:', len(self.accepted_seasons))
         print('Initial estimated proposals:', len(self.estimated_proposals))
@@ -112,6 +135,8 @@ class WindowAnalysis:
         print('Reference-supported windows saved:', len(self.accepted_seasons))
         print('Estimated observation windows saved:', len(self.estimated_windows))
         print('Audit:', self.season_folder / 'season_review_audit.csv')
+        if timing_only:
+            return
         self.feature_rows, self.feature_exclusions, self.sample_losses, self.bin_coverage = season_workflow.build_features(self.accepted_seasons, self.pixel_rows, self.quality_rows, minimum_fraction=self.configuration['minimum_valid_fraction'])
         self.estimated_feature_rows, self.estimated_exclusions, self.estimated_losses, self.estimated_bin_coverage = season_workflow.build_features(self.estimated_windows, self.pixel_rows, self.quality_rows, minimum_fraction=self.configuration['minimum_valid_fraction'])
         self.cycle_candidate_folder = self.season_folder / 'cycle_candidates'

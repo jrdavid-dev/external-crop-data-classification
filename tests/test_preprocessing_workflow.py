@@ -48,18 +48,19 @@ def fake_audit(report, output):
     return run / "quality.json"
 
 
-def save_windows(quality, fixed, aligned, summarize):
+def save_windows(quality, fixed, aligned, summarize, *, final_timing=False):
     path = quality.parent / "windows.json"
     windows = {"fixed": fixed, "aligned": aligned, "quality": str(quality),
                "development_split_policy": workflow.external.SPLIT_POLICY}
+    windows.update(matched_only=final_timing, maximum_onset_gap_days=25 if final_timing else 20)
     summarize(path.with_name("window_counts.csv"), windows)
     save_json(path, windows)
     return path
 
 
-def fake_select(quality, report, *, summarize):
+def fake_select(quality, report, *, summarize, final_timing=False):
     rows = pooled_rows()
-    return save_windows(quality, rows, rows[:-1], summarize)
+    return save_windows(quality, rows, rows[:-1], summarize, final_timing=final_timing)
 
 
 class PreprocessingWorkflowTests(unittest.TestCase):
@@ -200,7 +201,7 @@ class PreprocessingWorkflowTests(unittest.TestCase):
 
     def fixture(self, root):
         (root / "pyproject.toml").touch()
-        state = root / "data/pipeline_work/adaptive_training/campaign/rounds/0001/source/state.json"
+        state = root / "data/pipeline_workspace/collection_campaigns/campaign/rounds/0001/source/state.json"
         save_json(state, {"status": "completed", "task_id": "preserve"})
         return state
 
@@ -329,6 +330,35 @@ class PreprocessingWorkflowTests(unittest.TestCase):
                 workflow.select(root)
             self.assertEqual(incomplete.read_text(), "partial output")
 
+    def test_final_timing_retry_reuses_quality_and_preserves_partial_attempt(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.fixture(root)
+            with patch.object(workflow.external, "audit", side_effect=fake_audit):
+                quality = workflow.audit(root)
+            partial = quality.parent / "greenup" / "partial.txt"
+            partial.parent.mkdir()
+            partial.write_text("preserve this")
+            original = quality.read_bytes()
+
+            def retry(source, report, *, summarize, final_timing, output):
+                self.assertEqual(source, quality)
+                self.assertTrue(final_timing)
+                save_json(output / "seasons/automatic_timing_policy.json", {"final_timing": True})
+                return save_windows(output / source.name, pooled_rows(), pooled_rows(), summarize,
+                                    final_timing=final_timing)
+
+            with patch.object(workflow.external, "select", side_effect=retry) as select:
+                # The actual writer records quality provenance from the original audit.
+                windows = workflow.select(root, final_timing=True)
+                self.assertNotEqual(windows.parent, quality.parent)
+                self.assertEqual(workflow.select(root, final_timing=True), windows)
+                self.assertEqual(select.call_count, 1)
+            self.assertEqual(quality.read_bytes(), original)
+            self.assertEqual(partial.read_text(), "preserve this")
+            self.assertEqual((windows.parent / "collection_snapshot.json").read_bytes(),
+                             (quality.parent / "collection_snapshot.json").read_bytes())
+
     def test_changed_features_cannot_be_reused(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
@@ -388,6 +418,12 @@ class PreprocessingWorkflowTests(unittest.TestCase):
                     for cell in book["cells"]:
                         if cell["cell_type"] == "code":
                             exec("".join(cell["source"]), namespace)
-            self.assertTrue(resolve_stage_pointer(workflow.pointer(root, "features")).is_file())
+            handoff = resolve_stage_pointer(workflow.pointer(root, "features"))
+            self.assertTrue(handoff.is_file())
+            for name in ("features_development.json", "features_test.json"):
+                data = json.loads((handoff.parent / name).read_text())
+                self.assertEqual(set(data["rows"]), {"fixed_matched", "aligned_matched"})
+                self.assertEqual(data["timing_policy"]["maximum_onset_gap_days"], 25)
+                self.assertEqual(data["timing_policy"]["maximum_support_gap_days"], 20)
 
     # Historical notebook integration retired; active workflow coverage is separate.

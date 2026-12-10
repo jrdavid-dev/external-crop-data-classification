@@ -29,7 +29,7 @@ def prepare_saved_fields(folder):
     features = []
     for crop_number, crop in enumerate(["carrot", "potato"]):
         features.extend(make_crop_fields(projector, crop, crop_number))
-    reference_root = folder / "reports/annual_archive/sen4agrinet_references"
+    reference_root = folder / "reports/imagery_collection_records/sen4agrinet_references"
     manifest = {
         "dataset": sen4agrinet.DATASET_NAME,
         "revision": "a" * 40,
@@ -174,7 +174,7 @@ class SequentialNotebookTests(unittest.TestCase):
                           if isinstance(node, ast.Assign)
                           and any(isinstance(target, ast.Name) and target.id == "candidate_parcels_per_crop"
                                   for target in node.targets)]
-                expected_limit = "100" if path.name.startswith("03") else "source_workflow.ROUND_PARCELS_PER_CROP"
+                expected_limit = "200" if path.name.startswith("03") else "source_workflow.ROUND_PARCELS_PER_CROP"
                 self.assertEqual(limits, [expected_limit])
                 calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
                          and isinstance(node.func, ast.Attribute)

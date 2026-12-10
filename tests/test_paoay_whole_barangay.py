@@ -5,6 +5,8 @@ from tempfile import TemporaryDirectory
 import unittest
 
 import numpy as np
+import rasterio
+from affine import Affine
 from unittest.mock import patch
 
 from crop_pipeline.paoay import whole_barangay
@@ -32,6 +34,20 @@ class WholeBarangayTests(unittest.TestCase):
         dynamic = np.array([[2, 1, 2, 1]], dtype=np.uint8)
         np.testing.assert_array_equal(whole_barangay.regional_cover(regional, dynamic, roi),
                                       [[1, 3, 2, 0]])
+
+    def test_namria_mask_uses_only_crops_and_keeps_nodata_ineligible(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "namria.tif"
+            with rasterio.open(path, "w", driver="GTiff", width=4, height=1,
+                               count=2, dtype="uint8", nodata=255, crs="EPSG:32651",
+                               transform=Affine(30, 0, 300000, 0, -30, 1800000)) as dst:
+                dst.write(np.array([[1, 1, 1, 255]], dtype=np.uint8), 1)
+                dst.write(np.array([[11, 12, 21, 255]], dtype=np.uint8), 2)
+                dst.set_band_description(2, "lulc_class")
+            grid = {"width": 12, "height": 3, "crs": "EPSG:32651",
+                    "transform": [10, 0, 300000, 0, -10, 1800000]}
+            np.testing.assert_array_equal(whole_barangay.namria_crops(path, grid),
+                                          np.tile([1, 1, 1] + [0] * 9, (3, 1)))
 
     def test_audit_covers_only_completed_candidate_windows(self):
         self.assertEqual(whole_barangay.date_candidates(date(2026, 8, 16)), [

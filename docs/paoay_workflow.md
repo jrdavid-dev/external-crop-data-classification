@@ -18,7 +18,7 @@ Use the existing project kernel; **Restart Kernel → Run All** for each noteboo
 
 ## 01: references
 
-Put `00 - Region of Interest.kmz`, `00 - Atok Boundary.kmz` and `Crop Area.kmz` in ignored `data/paoay/`, or configure `paoay_kmz_root` in local settings. The default boundary name is `Region of Interest`; override with `paoay_roi_name` if needed. List any context-only polygons, such as a barangay or other administrative boundary, by exact name in `paoay_context_names`. They stay in the snapshot with role `Context boundary` but are not reference areas: they do not widen the map extent and are left out of overlap, screening, land-activity, suitability and field-check tables. An unknown name stops the run. The current inputs have seven reference areas. Geometry, holes, notes and overlaps are preserved; invalid areas remain flagged rather than repaired.
+Put `00 - Region of Interest.kmz`, `00 - Atok Boundary.kmz` and `Crop Area.kmz` in ignored `data/paoay_boundaries/`, or configure `paoay_kmz_root` in local settings. The default boundary name is `Region of Interest`; override with `paoay_roi_name` if needed. List any context-only polygons, such as a barangay or other administrative boundary, by exact name in `paoay_context_names`. They stay in the snapshot with role `Context boundary` but are not reference areas: they do not widen the map extent and are left out of overlap, screening, land-activity, suitability and field-check tables. An unknown name stops the run. The current inputs have seven reference areas. Geometry, holes, notes and overlaps are preserved; invalid areas remain flagged rather than repaired.
 
 A separate `<bundle id>_suitability.csv` in `references/reviews/` records manual context. Existing edits are never overwritten:
 
@@ -92,7 +92,7 @@ Recorded deviations from training: Cloud Score+ instead of the SCL/cloud-probabi
 
 ## Preservation and outputs
 
-Outputs remain under the parent of `report_root`, normally `data/pipeline_work/paoay/`: `references`, `sentinel2`, `dynamic_world`, `land_cover`, `features`, `predictions`, `applicability`, `season_shift`, `crop_baseline`, `screening`, `maps`, `review` and `field_review`.
+Outputs remain under the parent of `report_root`, normally `data/pipeline_workspace/paoay_application/`: `references`, `sentinel2`, `dynamic_world`, `land_cover`, `features`, `predictions`, `applicability`, `season_shift`, `crop_baseline`, `screening`, `maps`, `review` and `field_review`.
 
 Existing stage-pointer names remain compatible; 04 adds crop-baseline/screening pointers and 05 adds `field_review/field_review_stage.json`. Changed inputs, rules or code select new keyed bundles. Failed stages remain pending, preventing silent fallback to older successes. Existing imagery, archives, model packages, partitions, jobs, mutable reviews and historical outputs stay intact. Local settings, raw/generated files and field records remain outside Git.
 

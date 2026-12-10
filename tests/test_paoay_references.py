@@ -210,7 +210,7 @@ class PaoayReferenceTests(unittest.TestCase):
             root = Path(temporary)
             (root / 'pyproject.toml').write_text('[project]\nname="fixture"\n')
             (root / 'src/crop_pipeline').mkdir(parents=True)
-            paths = fixture(root / 'data/paoay')
+            paths = fixture(root / 'data/paoay_boundaries')
             before = {path: path.read_bytes() for path in paths}
             namespace = {}
             with (

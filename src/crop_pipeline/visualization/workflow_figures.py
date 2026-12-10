@@ -280,7 +280,10 @@ def draw_parcel_evidence(example, start_month=1):
     if any(ndvi is not None for _, ndvi in layers):
         figure.colorbar(shown, ax=axes, fraction=0.02, pad=0.01, label="NDVI")
     evidence = properties.get("label_evidence") or f"{properties.get('dataset', example['source'])} declared crop"
-    figure.suptitle(f"{example['source']} · {properties['country']} {year} · parcel {properties['parcel_id']} · "
+    country = properties.get("country")
+    location = f"{country} {year}" if country else str(year)
+    parcel = properties.get("parcel_id") or properties["partition_group"]
+    figure.suptitle(f"{example['source']} · {location} · parcel {parcel} · "
                     f"label: {example['crop']} ({properties.get('label_status', 'unknown')})\n"
                     f"Evidence: {evidence}. Red line = reference parcel outline; 10 m pixels.",
                     x=0.01, ha="left", fontsize=10, color=INK)

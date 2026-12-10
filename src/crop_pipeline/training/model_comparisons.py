@@ -78,11 +78,27 @@ def spatial_fold_rows(train, folds):
     return fold_rows
 
 
-def spatial_scores(model, columns, fold_rows):
+def prepare_spatial_folds(columns, fold_rows):
+    return [
+        (exploratory.feature_matrix(fitting, columns), [row["crop"] for row in fitting],
+         exploratory.normalized_training_weights(fitting, WEIGHTS),
+         exploratory.feature_matrix(held_out, columns))
+        for fitting, held_out in fold_rows
+    ]
+
+
+def spatial_scores(model, columns, fold_rows, *, prepared=None, progress=None):
     predictions = []
-    for fitting, held_out in fold_rows:
-        model_fold = fit(model, fitting, columns)
-        _, held_predictions = source_holdout.parcel_metrics(model_fold, held_out, columns)
+    for index, (fitting, held_out) in enumerate(fold_rows):
+        if progress is not None:
+            progress(index + 1, len(fold_rows))
+        if prepared is None:
+            model_fold = fit(model, fitting, columns)
+            _, held_predictions = source_holdout.parcel_metrics(model_fold, held_out, columns)
+        else:
+            matrix, labels, weights, held_matrix = prepared[index]
+            model_fold = clone(model).fit(matrix, labels, sample_weight=weights)
+            _, held_predictions = source_holdout.parcel_metrics(model_fold, held_out, columns, matrix=held_matrix)
         predictions.extend(held_predictions)
     return earth_engine.score_predictions(predictions, [r["prediction"] for r in predictions], CROPS)
 

@@ -45,7 +45,7 @@ class CombinedNotebookTests(unittest.TestCase):
         (self.root/'pyproject.toml').write_text('[project]\nname="fixture"\n')
         (self.root/'src/crop_pipeline').mkdir(parents=True)
         (self.root/'settings.local.json').write_text(json.dumps({'report_root':'./inventory'}))
-        self.paoay=self.root/'paoay'
+        self.paoay=self.root/'paoay_application'
         self.inputs=maps.context(self.fixture.prediction)
         guidance=self.inputs['guidance']['manifest']
         self.world=Path(guidance['dynamic_world_handoff'])

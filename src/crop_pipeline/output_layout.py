@@ -11,7 +11,8 @@ import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-SOURCES = ("sen4agrinet", "francecrops", "eurocrops", "cropharvest")
+SOURCES = ("sen4agrinet", "francecrops", "eurocrops", "cropharvest",
+           "netherlands_brp", "mainland_france_rpg")
 
 
 def layout_plan(repository):
@@ -22,8 +23,8 @@ def layout_plan(repository):
     def local(value):
         return (repository / Path(value).expanduser()).resolve()
 
-    work = local(settings.get("report_root", "data/pipeline_work/inventory")).parent
-    archive = local(settings.get("annual_archive_root", str(work / "annual_archive")))
+    work = local(settings.get("report_root", "data/pipeline_workspace/inventory")).parent
+    archive = local(settings.get("annual_archive_root", str(work / "imagery_collection_records")))
     root = repository / "pipeline_outputs"
     links = {}
     directories = {root / name for name in ("collection/reports", "preprocessing", "training", "testing")}
@@ -40,19 +41,28 @@ def layout_plan(repository):
     for source in SOURCES:
         for name in ("references", "imagery", "state"):
             directories.add(root / "collection" / source / name)
-        link(f"collection/{source}/references/downloads", repository / "data/external" / (
+        link(f"collection/{source}/references/downloads", repository / "data/source_datasets" / (
             "eurocrops_v2" if source == "eurocrops" else source))
-        link(f"collection/{source}/imagery/annual", archive.parent / "annual_tifs" / source)
+        if source in {"netherlands_brp", "mainland_france_rpg"}:
+            link(f"collection/{source}/references/screened_snapshot",
+                 repository / "data/source_datasets/collection_ready_references_2025" / f"{source}.geojson.gz")
+        link(f"collection/{source}/imagery/annual", archive.parent / "annual_sentinel2_imagery" / source)
+    kenya = work / "primary_test" / "jrc_kenya_field_campaign"
+    link("collection/jrc_kenya_field_campaign/imagery/composites", kenya / "2023/imagery")
+    link("collection/jrc_kenya_field_campaign/references/selected_parcels",
+         kenya / "2023/fields/source_footprints.geojson")
     link("collection/sen4agrinet/references/release", local(settings.get(
         "sen4agrinet_reference_root", str(archive / "sen4agrinet_references"))))
     link("collection/francecrops/references/preparation", archive / "francecrops")
     link("collection/francecrops/references/source_metadata", work / "francecrops/source_metadata")
     link("collection/cropharvest/references/reviews", archive / "cropharvest_label_review")
-    link("collection/reports/reference_audit", repository / "data/external/dataset_audit")
+    link("collection/reports/reference_audit", repository / "data/source_datasets/reference_audit_reports")
+    link("collection/jrc_kenya_field_campaign/state/registration",
+         work / "collection_campaigns/kenya_cabbage_primary.json")
     # Policies and feedback belong to the whole campaign, not to one source.
-    link("collection/reports/campaigns", work / "adaptive_training")
-    link("collection/reports/logs", work / "progress")
-    for context_path in sorted((work / "adaptive_training").glob("*/rounds/*/*/context.json")):
+    link("collection/reports/campaigns", work / "collection_campaigns")
+    link("collection/reports/logs", work / "workflow_logs")
+    for context_path in sorted((work / "collection_campaigns").glob("*/rounds/*/*/context.json")):
         context = json.loads(context_path.read_text())
         source = context.get("source")
         if source not in SOURCES:

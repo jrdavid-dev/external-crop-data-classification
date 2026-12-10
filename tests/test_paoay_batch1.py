@@ -27,7 +27,7 @@ class BatchOneTests(unittest.TestCase):
         (self.root/'pyproject.toml').write_text('[project]\nname="fixture"\n')
         (self.root/'src/crop_pipeline').mkdir(parents=True)
         self.reference = sentinel.reference_fixture(self.root/'inputs')
-        self.paoay = self.root/'data/pipeline_work/paoay'
+        self.paoay = self.root/'data/pipeline_workspace/paoay_application'
         write_stage_pointer(self.paoay/'references/reference_stage.json', self.reference)
         self.request = imagery.prepare_request(self.reference, '2024-01-01', self.paoay/'sentinel2')
         with patch.object(imagery.PaoayRetriever, 'list_acquisitions', sentinel.acquisitions), \

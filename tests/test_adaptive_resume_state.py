@@ -84,7 +84,7 @@ class AdaptiveResumeStateTests(unittest.TestCase):
                 original_registry = registry_path.read_bytes()
                 result = {"status": "completed", "registry": str(registry_path)}
                 context = {"folder": str(folder), "report_folder": str(folder / "inventory"),
-                           "annual_tif_root": str(Path(temporary) / "annual_tifs"),
+                           "annual_tif_root": str(Path(temporary) / "annual_sentinel2_imagery"),
                            "source": "sen4agrinet", "campaign": str(campaign), "round": 1}
 
                 def export(manifest, output):
