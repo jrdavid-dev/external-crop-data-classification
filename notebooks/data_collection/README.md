@@ -2,14 +2,14 @@
 
 | Notebook | Responsibility |
 | --- | --- |
-| 01 External reference audit | Inspect local reference availability and saved selection coverage; record source roles |
-| 02 Sen4AgriNet collection | Development references and imagery, mostly potato with some carrot |
-| 03 FranceCrops collection | Potato/cabbage development references and imagery |
-| 04 EuroCrops collection | Additional Dutch carrot development references and imagery |
-| 05 CropHarvest test collection | Primary JECAM test imagery or separate non-JECAM carrot/potato and cabbage supplements |
-| 06 California carrot test supplement | Supplemental California DWR carrot parcels |
-| 07 Denmark cabbage test supplement | Supplemental Denmark Marker cabbage parcels |
-| 08 Dataset summary | Read saved batches, report selected groups and status, save a versioned local manifest |
+| [01 External reference audit](01_external_reference_audit.ipynb) | Inspect local reference availability and saved selection coverage; record source roles |
+| [02 Sen4AgriNet collection](02_sen4agrinet_collection.ipynb) | Development references and imagery, mostly potato with some carrot |
+| [03 FranceCrops collection](03_francecrops_collection.ipynb) | Potato/cabbage development references and imagery |
+| [04 EuroCrops collection](04_eurocrops_collection.ipynb) | Additional Dutch carrot development references and imagery |
+| [05 CropHarvest test collection](05_cropharvest_test_collection.ipynb) | Primary JECAM test imagery or separate non-JECAM carrot/potato and cabbage supplements |
+| [06 California carrot test supplement](06_california_dwr_carrot_collection.ipynb) | Supplemental California DWR carrot parcels |
+| [07 Denmark cabbage test supplement](07_denmark_marker_cabbage_collection.ipynb) | Supplemental Denmark Marker cabbage parcels |
+| [08 Dataset summary](08_dataset_summary.ipynb) | Review the saved dataset profile and batch status, and save a versioned local manifest |
 
 Run 01 when reviewing references, then only the source notebooks needed for top-ups.
 Run 08 after collection or whenever a local progress snapshot is useful. Continue
@@ -69,9 +69,9 @@ development and primary JECAM collection complete. Preprocessing retains primary
 
 Optional supplemental test collection:
 
-- [06 California carrot](06_california_carrot_test_supplement.ipynb) collects a
+- [06 California carrot](06_california_dwr_carrot_collection.ipynb) collects a
   pilot from DWR 2023 single-crop carrot polygons, at most two batches of 50.
-- [07 Denmark cabbage](07_denmark_cabbage_test_supplement.ipynb) downloads
+- [07 Denmark cabbage](07_denmark_marker_cabbage_collection.ipynb) downloads
   the 2023 Marker declarations once, counts distinct white and red cabbage
   polygons, and collects them in up to two batches of 50. Run All to resume
   pending imagery and report usable green-up parcels from completed batches.

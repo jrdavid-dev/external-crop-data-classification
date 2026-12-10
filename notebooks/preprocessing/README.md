@@ -56,22 +56,6 @@ Continue with [training](../training) and [testing](../testing) after feature ex
 
 Original notebooks and saved outputs are available in the [preprocessing archive](https://github.com/jrdavid-dev/external-crop-data-classification/tree/c1fe80c/notebooks/archive/preprocessing_before_reorganization) and [collection archive](https://github.com/jrdavid-dev/external-crop-data-classification/tree/c1fe80c/notebooks/archive/collection_before_reorganization).
 
-To check only the new carrot and cabbage top-ups, open
-[05_matched_coverage.ipynb](05_matched_coverage.ipynb). It processes the locally
-completed top-up batches and checks them against the saved development windows.
-The report shows new matched candidates before train/validation assignment.
-
-[06_aligned_month_check.ipynb](06_aligned_month_check.ipynb) compares the strict
-aligned timing rule with trying both adjacent months for supported green-up
-intervals that cross a month boundary. A second comparison also allows adjacent
-month disagreement across NDVI thresholds for the same supported cycle. A third
-comparison raises only the onset-bracketing gap from 20 to 25 days and reports
-matched coverage for development and primary JECAM. The notebook reuses a saved
-preprocessing run,
-adds newly completed development downloads to both sides, and reports aligned-full
-and matched field gains and losses by crop. It uses local imagery and leaves the
-saved splits and preprocessing pointers in place.
-
 ## Final 25-day run
 
 Start at [02_window_selection.ipynb](02_window_selection.ipynb) with blank
