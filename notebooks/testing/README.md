@@ -7,6 +7,7 @@
 | [Testing 03](03_adaptation.ipynb) | Compare temperate-only, adaptation-only, and mixed forests at 1×, 10×, 12.5×, 20×, and 37.5×. |
 | [Testing 04](04_supplemental.ipynb) | Evaluate supplemental campaigns separately. |
 | [Testing 05](05_adaptation_learning_curve.ipynb) | Compare adaptation-only and mixed models by regional parcel budget, then measure how cabbage recall changes as carrot and potato samples increase. |
+| [Testing 06](06_transfer_gap_diagnostics.ipynb) | Revision E1–E5: observation-date coverage, Europe-versus-Madagascar NDVI curves, per-feature shift and a domain classifier, nearest European crop centroid, and accuracy by usable pixels and parcel area. |
 | [Testing 07](07_statistical_evaluation.ipynb) | Revision E7: principal holdout results with 95% parcel-bootstrap intervals, constant and uniform-random baselines, paired differences (alignment, target-only, negative transfer, Experiment 3 variants), and the regional exclusion audit. |
 | [Testing 08](08_spatial_generalization.ipynb) | Revision E9: compare random and spatially blocked (0.05° and 0.1°) cross-validation of target-only forests on the 243 regional parcels, and audit holdout proximity to the adaptation pool. |
 
