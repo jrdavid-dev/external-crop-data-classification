@@ -7,5 +7,6 @@
 | [Testing 03](03_adaptation.ipynb) | Compare temperate-only, adaptation-only, and mixed forests at 1×, 10×, 12.5×, 20×, and 37.5×. |
 | [Testing 04](04_supplemental.ipynb) | Evaluate supplemental campaigns separately. |
 | [Testing 05](05_adaptation_learning_curve.ipynb) | Compare adaptation-only and mixed models by regional parcel budget, then measure how cabbage recall changes as carrot and potato samples increase. |
+| [Testing 08](08_spatial_generalization.ipynb) | Revision E9: compare random and spatially blocked (0.05° and 0.1°) cross-validation of target-only forests on the 243 regional parcels, and audit holdout proximity to the adaptation pool. |
 
-[Training 03](../training/03_matched_model_tuning.ipynb) compares classifiers on development validation. Saved runs and receipts remain in their existing locations.
+[Training 03](../training/03_matched_model_tuning.ipynb) compares classifiers on development validation. Saved runs and receipts remain in their existing locations. The revision notebooks (06–09) only read sealed stages written by `tools/run_revision_experiments.py` under `pipeline_outputs/random_balanced_demo/revision/`; see the [analysis plan](../../docs/analysis_plan_2026-12-10.md).

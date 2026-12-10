@@ -162,3 +162,12 @@ def describe(member):
     return {"parcels": len(member), "accuracy": float(metric(matrix, "overall_accuracy")),
             "macro_f1": macro if np.isfinite(macro) else None, "per_crop": per_crop_recall(member),
             "confusion_matrix": matrix.tolist()}
+
+
+def format_interval(interval, digits=3):
+    """``estimate [low, high]`` for notebook tables."""
+    if interval is None or interval.get("estimate") is None:
+        return "n/a"
+    if interval.get("ci_low") is None:
+        return f"{interval['estimate']:.{digits}f}"
+    return f"{interval['estimate']:.{digits}f} [{interval['ci_low']:.{digits}f}, {interval['ci_high']:.{digits}f}]"
