@@ -7,7 +7,7 @@ cloud jobs.
 
 ## Choose the input route
 
-- **Collect:** review Collection 01, run the source notebooks needed below, then 08.
+- **Collect:** review Collection 01, run the source notebooks needed below, then 11.
   Rerun pending batches with the same settings until downloads are complete.
 - **Use a teammate's imagery:** follow [export/import](sharing_imagery.md), skip
   collection, and start Preprocessing 01. Import copies TIFFs and preserves labels,
@@ -36,9 +36,11 @@ adaptation-only and mixed fits on the same split. [Testing 04](../notebooks/test
 | --- | --- | --- | --- |
 | Review | [Collection 01](../notebooks/data_collection/01_external_reference_audit.ipynb) | Local references and saved selections | Source audit; choose required collections |
 | Collect development | Collection [02 Sen4AgriNet](../notebooks/data_collection/02_sen4agrinet_collection.ipynb), [03 FranceCrops](../notebooks/data_collection/03_francecrops_collection.ipynb), [04 EuroCrops](../notebooks/data_collection/04_eurocrops_collection.ipynb) | Source references and saved batch plans | Annual TIFFs, masks, timelines, completed receipts and locked assignments |
+| Collect 2025 development top-ups | Collection [08 Netherlands BRP](../notebooks/data_collection/08_netherlands_brp_2025_collection.ipynb) and [09 Mainland France RPG](../notebooks/data_collection/09_mainland_france_rpg_2025_collection.ipynb) | Screened references and saved batch plans | Completed development handoffs |
 | Collect primary test | [Collection 05](../notebooks/data_collection/05_cropharvest_test_collection.ipynb), `collection_cohort = "jecam"` | CropHarvest references | Separate primary test campaign |
-| Optional supplements | Collection 05 supplement modes; [06 California](../notebooks/data_collection/06_california_carrot_test_supplement.ipynb); [07 Denmark](../notebooks/data_collection/07_denmark_cabbage_test_supplement.ipynb) | References and overlap-screen inputs | Separate supplemental test campaigns |
-| Summarize | [Collection 08](../notebooks/data_collection/08_dataset_summary.ipynb) | Saved collection records | Metadata snapshot; does not certify usable imagery |
+| Collect Kenya cabbage | [Collection 10](../notebooks/data_collection/10_kenya_cabbage_collection.ipynb) | Kenya survey parcels and saved batch plan | Completed annual imagery handoffs for primary-test registration |
+| Optional supplements | Collection 05 supplement modes; [06 California](../notebooks/data_collection/06_california_dwr_carrot_collection.ipynb); [07 Denmark](../notebooks/data_collection/07_denmark_marker_cabbage_collection.ipynb) | References and overlap-screen inputs | Separate supplemental test campaigns |
+| Summarize | [Collection 11](../notebooks/data_collection/11_dataset_summary.ipynb) | Saved collection records | Metadata snapshot; does not certify usable imagery |
 | 1 | [Preprocessing 01](../notebooks/preprocessing/01_imagery_quality.ipynb) | Completed collection or imported batches | `quality.json`: imagery audit of pooled development and reserved test parcels, plus collection snapshot |
 | 2 | [Preprocessing 02](../notebooks/preprocessing/02_window_selection.ipynb) | Verified quality handoff | `windows.json`: fixed/aligned qualifying windows |
 | 3 | [Preprocessing 03](../notebooks/preprocessing/03_feature_engineering.ipynb) | Verified windows handoff | `features.json`, `features_development.json`, `features_test.json`, locked development assignments, counts and shortfalls |

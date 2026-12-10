@@ -63,7 +63,7 @@ class CompleteNotebookWorkflowTests(unittest.TestCase):
             campaign=root/'data/pipeline_workspace/collection_campaigns'
             before={p: p.read_bytes() for p in campaign.rglob('*') if p.is_file()}
             with patch('requests.sessions.Session.request', side_effect=AssertionError('No network')):
-                execute('data_collection/08_dataset_summary.ipynb', root)
+                execute('data_collection/11_dataset_summary.ipynb', root)
                 with patch.object(preprocessing_workflow.external, 'audit', side_effect=fake_audit), \
                      patch.object(preprocessing_workflow.external, 'select', side_effect=select_fixture):
                     for name in ('01_imagery_quality', '02_window_selection', '03_feature_engineering'):

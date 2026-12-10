@@ -105,19 +105,16 @@ def population(row):
     return None
 
 
-def saved_locations(run, record_feature=None, *, include_jecam=True):
+def saved_locations(run):
     fixed, references, estimated = defaultdict(dict), defaultdict(dict), defaultdict(list)
     print("Reading saved complete pixel identities (the saved export can be several GB).", flush=True)
     for recipe, row, span in json_rows.read_rows(run / "windows.json", {"fixed", "aligned"}):
-        if (span is None or (cohort := population(row)) is None
-                or (cohort == "jecam" and not include_jecam)):
+        if span is None or (cohort := population(row)) is None:
             continue
         key = external.pixel_key(row)
         if recipe == "fixed":
             fixed[cohort][key] = row["crop"]
             continue
-        if record_feature is not None and cohort == external.DEVELOPMENT:
-            record_feature(key, row)
         if row["window_status"] == "reference_supported":
             references[cohort][key] = row["crop"]
         else:
@@ -255,7 +252,7 @@ def merge_locations(starts, aligned, rows):
             aligned[group].update(added[group])
 
 
-def compare(repository, *, record_feature=None, record_matched=None, include_jecam=True):
+def compare(repository):
     root, report, output = paths(repository)
     handoff = resolve_stage_pointer(pointer(root, "features"))
     baseline = json.loads(handoff.read_text()).get("baseline_features")
@@ -270,8 +267,7 @@ def compare(repository, *, record_feature=None, record_matched=None, include_jec
                                 review_dir / "frozen_configuration.template.json").read_text())
     configuration.update(cycle_selection_policy="earliest_complete", automatic_timing_policy=policy)
     saved_regions = [region for region in saved["regions"]
-                     if (region["properties"]["partition"] == external.DEVELOPMENT
-                         or (include_jecam and population(region["properties"]) == "jecam"))
+                     if population(region["properties"]) is not None
                      and region["properties"].get("source_split", "train") == "train"]
     region_population = {region["properties"]["fragment_id"]: population(region["properties"])
                          for region in saved_regions}
@@ -282,7 +278,7 @@ def compare(repository, *, record_feature=None, record_matched=None, include_jec
                 if row["region_id"] in wanted]
     saved_relaxations = relaxed_locations(
         candidates, rejections, saved_regions, observed, detector, policy,
-        annual_archive.PixelPartitions(saved["pixel_paths"]), saved["quality_rows"], record_feature,
+        annual_archive.PixelPartitions(saved["pixel_paths"]), saved["quality_rows"],
     )
     relaxations = {cohort: [[row for row in options if region_population[row[0][1]] == cohort]
                             for options in saved_relaxations]
@@ -313,12 +309,12 @@ def compare(repository, *, record_feature=None, record_matched=None, include_jec
             training = {region["properties"]["fragment_id"] for region in new_regions
                         if region["properties"].get("source_split", "train") == "train"}
             new_strict = list(complete_locations(
-                (row for row in strict if row["region_id"] in training), new_pixels, qa, record_feature
+                (row for row in strict if row["region_id"] in training), new_pixels, qa
             ))
             training_audit = [row for row in reviewed if row["region_id"] in training]
             new_boundary, new_disagreement, new_gap = relaxed_locations(
                 training_audit, {row["candidate_id"]: timing_rejection(row) for row in training_audit},
-                new_regions, daily, detector, policy, new_pixels, qa, record_feature,
+                new_regions, daily, detector, policy, new_pixels, qa,
             )
             boundary.extend(new_boundary)
             disagreement.extend(new_disagreement)
@@ -327,20 +323,20 @@ def compare(repository, *, record_feature=None, record_matched=None, include_jec
     else:
         new_fixed = []
 
-    saved_cohorts = saved_locations(run, record_feature, include_jecam=include_jecam)
+    saved_cohorts = saved_locations(run)
     development = saved_cohorts[external.DEVELOPMENT]
     fixed, starts, aligned, _ = development
     fixed.update((key, crop) for key, crop, _ in new_fixed)
     merge_locations(starts, aligned, new_strict)
     new_groups = {region["properties"]["partition_group"] for region in new_regions}
-    development_reports = compare_rules(development, relaxations[external.DEVELOPMENT], new_groups,
-                                        record_matched=record_matched)
-    jecam_gap = (compare_rules(saved_cohorts["jecam"], relaxations["jecam"], set(),
-                               development=False)[-1] if include_jecam else [])
+    development_reports = compare_rules(development, relaxations[external.DEVELOPMENT], new_groups)
+    jecam_gap = compare_rules(
+        saved_cohorts["jecam"], relaxations["jecam"], set(), development=False
+    )[-1]
     return run, additions, new_groups, *development_reports, jecam_gap
 
 
-def compare_rules(saved, relaxations, new_groups, *, development=True, record_matched=None):
+def compare_rules(saved, relaxations, new_groups, *, development=True):
     fixed, starts, aligned, references = saved
     before = counts(fixed, flatten(aligned, references), development=development)
     labels = ("strict", "both_months", "threshold", "gap_25_days")
@@ -348,8 +344,6 @@ def compare_rules(saved, relaxations, new_groups, *, development=True, record_ma
     for rows, before_label, after_label in zip(relaxations, labels[:-1], labels[1:], strict=True):
         merge_locations(starts, aligned, rows)
         locations = eligible_locations(fixed, flatten(aligned, references), development=development)
-        if record_matched is not None and after_label in {"threshold", "gap_25_days"}:
-            record_matched(after_label, locations["matched"], starts, references)
         after = {cohort: {(crop, key[0]) for key, crop in rows.items()}
                  for cohort, rows in locations.items()}
         reports.append(summarize(before, after, new_groups, before_label, after_label))

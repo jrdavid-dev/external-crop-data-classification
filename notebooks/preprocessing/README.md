@@ -11,10 +11,6 @@ use verified stage pointers from the preceding notebook; no stale hard-coded run
 folder or automatic newest-folder selection is used. Optional explicit paths must
 refer to successful runs of these new notebooks.
 
-## Kenya cabbage quality
-
-Use [09 Kenya cabbage quality check](09_kenya_cabbage_quality_check.ipynb) to review saved catalogue coverage for the 35 cabbage observations and run matched-window checks when local annual imagery handoffs are available. This diagnostic writes to its own run folder.
-
 ## Running while collection is active
 
 Developing this code does not affect collection. Running a new live audit still
@@ -62,22 +58,6 @@ Continue with [training](../training) and [testing](../testing) after feature ex
 
 Original notebooks and saved outputs are available in the [preprocessing archive](https://github.com/jrdavid-dev/external-crop-data-classification/tree/c1fe80c/notebooks/archive/preprocessing_before_reorganization) and [collection archive](https://github.com/jrdavid-dev/external-crop-data-classification/tree/c1fe80c/notebooks/archive/collection_before_reorganization).
 
-To check only the new carrot and cabbage top-ups, open
-[05_matched_coverage.ipynb](05_matched_coverage.ipynb). It processes the locally
-completed top-up batches and checks them against the saved development windows.
-The report shows new matched candidates before train/validation assignment.
-
-[06_aligned_month_check.ipynb](06_aligned_month_check.ipynb) compares the strict
-aligned timing rule with trying both adjacent months for supported green-up
-intervals that cross a month boundary. A second comparison also allows adjacent
-month disagreement across NDVI thresholds for the same supported cycle. A third
-comparison raises only the onset-bracketing gap from 20 to 25 days and reports
-matched coverage for development and primary JECAM. The notebook reuses a saved
-preprocessing run,
-adds newly completed development downloads to both sides, and reports aligned-full
-and matched field gains and losses by crop. It uses local imagery and leaves the
-saved splits and preprocessing pointers in place.
-
 ## Final 25-day run
 
 Start at [02_window_selection.ipynb](02_window_selection.ipynb) with blank
@@ -98,11 +78,3 @@ completeness, pixel cap, and shared-location checks still apply. The
 25-day recipe tries adjacent months for eligible boundary and threshold
 disagreements. The official feature package contains development and reserved
 external parcels. Local JECAM adaptation has its own exploratory reports.
-
-Use [07 JECAM test matched progress](07_jecam_test_matched_progress.ipynb) to assess completed primary JECAM parcels per crop while other test batches remain pending. Development inputs must be complete for overlap checks.
-
-[08 Literature candidate check](08_literature_candidate_check.ipynb) inventories
-Sentinel-2 scenes for the audited literature sites and checks fixed/aligned
-matched coverage for independently reviewed parcel outlines. Run All queries the catalog using your local Earth Engine project.
-Imagery downloads are opt-in. It uses a separate archive and screens reviewed
-outlines against existing development and test footprints before collection.

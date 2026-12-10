@@ -66,7 +66,7 @@ Collection shortcuts cover Sen4AgriNet, FranceCrops, EuroCrops and CropHarvest.
 Supplemental data remains accessible in the canonical archive/TIFF folders and
 shared campaign view. Collection links expose references, annual imagery and source state.
 Policies, feedback and locked partitions stay together under
-`collection/reports/campaigns`. Collection 01/08 save reference audits and
+`collection/reports/campaigns`. Collection 01/11 save reference audits and
 versioned metadata summaries; these do not replace scientific stage handoffs.
 
 Preprocessing views point to authoritative analysis files. Native training/testing

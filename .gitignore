@@ -30,6 +30,7 @@ settings.local.json
 .tools/
 .notebook_backups/
 .ipynb_checkpoints/
+kernel-ipc-[0-9]*
 __pycache__/
 *.pyc
 .pytest_cache/

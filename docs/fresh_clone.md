@@ -6,7 +6,7 @@ Use Python 3.12+. New imagery collection also requires an Earth Engine-enabled G
 
 1. Use `download_missing` where needed in Collection 02, 03, and 05. Collection 04 expects the local `data/source_datasets/eurocrops_v2/NL_2021.parquet` file.
 2. Review the saved crop filters, limits and local input paths. On a fresh clone select `collection_cohort = "jecam"` in 05 for the primary test. Review its crop filter against the planned cohort.
-3. Run the collection notebooks. Create local settings and authenticate if prompted. Rerun pending collections to resume. Run Collection 08 to review the saved progress.
+3. Run the collection notebooks. Create local settings and authenticate if prompted. Rerun pending collections to resume. Run Collection 11 to review the saved progress.
 4. After collection completes, follow the [workflow](workflow.md) through preprocessing, training, and testing.
 
 ## Inputs and storage

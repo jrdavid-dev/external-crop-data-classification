@@ -89,7 +89,7 @@ class CollectionNotebookTests(unittest.TestCase):
 
     def test_summary_notebook_runs_offline_from_nested_directory(self):
         root = Path(__file__).resolve().parents[1]
-        book = json.loads((root / "notebooks/data_collection/08_dataset_summary.ipynb").read_text())
+        book = json.loads((root / "notebooks/data_collection/11_dataset_summary.ipynb").read_text())
         with TemporaryDirectory() as folder:
             from contextlib import chdir, redirect_stdout
             import io

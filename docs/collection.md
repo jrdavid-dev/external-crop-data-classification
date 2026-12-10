@@ -14,8 +14,9 @@ and start preprocessing instead of running collection.
 | 05 CropHarvest | Primary JECAM or separate non-JECAM supplements | `collection_cohort`, crop filter and parcel limit |
 | 06 California DWR | Supplemental carrot test | Reference-download flag and parcel limit |
 | 07 Denmark Marker | Supplemental cabbage test | Local reference snapshot and parcel limit |
-| 10 Netherlands BRP 2025 | Development carrot, cabbage, potato | Screened reference snapshot, batch limit and batch slot |
-| 11 Mainland France RPG 2025 | Development carrot, cabbage, potato | Screened reference snapshot, batch limit and batch slot |
+| 08 Netherlands BRP 2025 | Development carrot, cabbage, potato | Screened reference snapshot, batch limit and batch slot |
+| 09 Mainland France RPG 2025 | Development carrot, cabbage, potato | Screened reference snapshot, batch limit and batch slot |
+| 10 Kenya cabbage | Primary external test cabbage | Screened survey parcels and the `collect_imagery` flag |
 
 Batch sizes and `extra_batches` are workload settings in the notebooks, not
 universal scientific constants. Read their current values rather than copying a
@@ -27,7 +28,7 @@ does not disable satellite collection; `download_missing` obtains missing
 references; `offline` also prevents installation and satellite calls. EuroCrops
 uses a local parcel file. Supplemental notebooks have their own reference-download
 controls. `run_satellite_collection = False` disables satellite work, but reference
-preparation can still write selections. Use Collection 08 for metadata-only review.
+preparation can still write selections. Use Collection 11 for metadata-only review.
 
 ## Sen4AgriNet references
 
@@ -101,7 +102,7 @@ cloud assets are removed only after verified local collection. Do not run concur
 writers for the same archive.
 
 Completed collection receipts certify registered files, not final usable training
-coverage. Finish pending required batches, run Collection 08 for a local snapshot,
+coverage. Finish pending required batches, run Collection 11 for a local snapshot,
 and run Preprocessing 01–03 for overlap, imagery, windows and feature checks.
 Changing windows can reuse annual histories; changed masks, bands or compositing
 can require new processing. Cross-year windows need explicit adjacent-year imagery.
